@@ -1,0 +1,10 @@
+.git
+.env
+.vercel
+__pycache__
+*.pyc
+server*.log
+tools
+docs
+Dockerfile
+.dockerignore

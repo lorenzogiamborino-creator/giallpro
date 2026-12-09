@@ -25,7 +25,13 @@
     mail: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M4 7l8 6 8-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="4" y="5" width="16" height="16" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M4 9h16M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     drive: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M9 4h6l5 9-3 5H7l-3-5 5-9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
-    contacts: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="12" cy="9" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+    contacts: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="12" cy="9" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    download: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M12 4v11m0 0l-4-4m4 4l4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M20 12a8 8 0 10-2.3 5.7M20 5v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    install: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M12 4v10m0 0l-3.5-3.5M12 14l3.5-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M5 12.5l4.5 4.5L19 7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chevronDown: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
 
   var NAV = [
@@ -52,15 +58,24 @@
     { text: "Crea una rutina", sub: "Automatiza lo que repites", prompt: "Propón una rutina semanal realista para mejorar mi productividad y bienestar." }
   ];
 
+  var PERSONAS = [
+    { id: "general", name: "General", icon: "\u2733", prompt: "" },
+    { id: "coach", name: "Coach", icon: "🌱", prompt: "Act\u00faa como un coach personal c\u00e1lido y pr\u00e1ctico. Haz preguntas breves, prop\u00f3n pasos concretos y mant\u00e9n un tono motivador." },
+    { id: "code", name: "C\u00f3digo", icon: "💻", prompt: "Act\u00faa como ingeniero de software senior. Da respuestas t\u00e9cnicas precisas, c\u00f3digo completo y explica lo justo. Usa bloques de c\u00f3digo con el lenguaje indicado." },
+    { id: "creative", name: "Creativo", icon: "🎨", prompt: "Act\u00faa como director creativo. Prop\u00f3n ideas originales, nombres, esl\u00f3ganes y textos con estilo, evitando clich\u00e9s." },
+    { id: "study", name: "Estudio", icon: "📚", prompt: "Act\u00faa como profesor paciente. Explica paso a paso con ejemplos, comprueba la comprensi\u00f3n y resume al final." }
+  ];
+
   var state = load();
   var streaming = false;
+  var deferredInstall = null;
   var pendingPrefill = "";
 
   /* ---------- persistence ---------- */
   function blankState() {
     return {
       chats: [], activeChatId: null, artifacts: [], routines: [], radar: [],
-      connectors: {}, view: "chat", searchQuery: "", radarTopic: ""
+      connectors: {}, view: "chat", searchQuery: "", radarTopic: "", persona: "general"
     };
   }
   function load() {
@@ -116,13 +131,145 @@
     return chat;
   }
 
+  function personaById(id) {
+    for (var i = 0; i < PERSONAS.length; i++) if (PERSONAS[i].id === id) return PERSONAS[i];
+    return null;
+  }
+  function currentPersona() { return personaById(state.persona) || PERSONAS[0]; }
+  function personaName(id) { var p = personaById(id); return p ? p.name : ""; }
+
+  function safeName(s) {
+    return String(s || "giallpro").toLowerCase().replace(/[^a-z0-9\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "giallpro";
+  }
+  function dateStamp() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function download(filename, content, mime) {
+    try {
+      var blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 800);
+    } catch (e) { toast("No se pudo descargar"); }
+  }
+  function highlight(text, q) {
+    var safe = esc(text);
+    if (!q) return safe;
+    try {
+      var pattern = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return safe.replace(new RegExp("(" + pattern + ")", "ig"), "<mark>$1</mark>");
+    } catch (e) { return safe; }
+  }
+  function chatMarkdown(chat) {
+    var out = ["# " + (chat.title || "Conversaci\u00f3n giallpro"), "", "_Exportado el " + new Date().toLocaleString("es") + " \u00b7 giallpro by lologiambo_", ""];
+    chat.messages.forEach(function (m) {
+      out.push("## " + (m.role === "user" ? "T\u00fa" : "giallpro"));
+      out.push("");
+      out.push(m.content);
+      out.push("");
+    });
+    return out.join("\n");
+  }
+  function exportChat() {
+    var chat = getActiveChat();
+    if (!chat || !chat.messages.length) { toast("Abre una conversaci\u00f3n con mensajes para descargarla."); return; }
+    download("giallpro-" + safeName(chat.title || "conversacion") + ".md", chatMarkdown(chat), "text/markdown;charset=utf-8");
+    toast("Conversaci\u00f3n descargada");
+  }
+  function downloadMessage(msg, i) {
+    var chat = getActiveChat();
+    var base = safeName((chat && chat.title) || "giallpro") + "-" + (i + 1);
+    download("giallpro-" + base + ".md", msg.content, "text/markdown;charset=utf-8");
+    toast("Respuesta descargada");
+  }
+  function exportArtifacts() {
+    if (!state.artifacts.length) { toast("No hay artefactos para exportar."); return; }
+    download("giallpro-artefactos-" + dateStamp() + ".json", JSON.stringify(state.artifacts, null, 2), "application/json");
+    toast("Artefactos exportados");
+  }
+  function downloadArtifact(id) {
+    var a = state.artifacts.filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    download("giallpro-" + safeName(a.title) + ".md", a.content, "text/markdown;charset=utf-8");
+    toast("Artefacto descargado");
+  }
+  function exportData() {
+    var copy = JSON.parse(JSON.stringify(state));
+    delete copy._radarScanning;
+    download("giallpro-datos-" + dateStamp() + ".json", JSON.stringify(copy, null, 2), "application/json");
+    toast("Datos exportados");
+  }
+  function clearData() {
+    if (!window.confirm("\u00bfBorrar todas tus conversaciones, artefactos, rutinas y radar de este navegador? Esta acci\u00f3n no se puede deshacer.")) return;
+    localStorage.removeItem(STORE_KEY);
+    state = blankState();
+    renderAll();
+    toast("Datos borrados");
+  }
+  function installApp() {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      deferredInstall.userChoice.then(function () { deferredInstall = null; updateInstallUI(); }).catch(function () {});
+      return;
+    }
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) toast("En iPhone/iPad: toca Compartir y luego A\u00f1adir a pantalla de inicio.");
+    else toast("Abre el men\u00fa del navegador y elige Instalar aplicaci\u00f3n o A\u00f1adir a pantalla de inicio.");
+  }
+  function updateInstallUI() {
+    var top = $("#installTop");
+    if (top) top.hidden = !deferredInstall;
+  }
+  function renderPersonaOptions() {
+    var sel = $("#personaSel");
+    if (!sel) return;
+    sel.innerHTML = PERSONAS.map(function (p) {
+      return '<option value="' + p.id + '"' + (p.id === state.persona ? " selected" : "") + ">" + p.name + "</option>";
+    }).join("");
+    sel.value = state.persona;
+  }
+  function bindScrollDown() {
+    var sc = $("#chatScroll"), btn = $("#scrollDownBtn");
+    if (!sc || !btn) return;
+    var update = function () {
+      var nearBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 140;
+      btn.classList.toggle("show", !nearBottom);
+    };
+    sc.addEventListener("scroll", update);
+    btn.addEventListener("click", function () { scrollToBottom(sc); btn.classList.remove("show"); });
+    update();
+  }
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    if (!(location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) return;
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    });
+  }
+  function handleShortcutParams() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var persona = params.get("persona");
+      if (persona && personaById(persona)) { state.persona = persona; save(); renderPersonaOptions(); }
+      var view = params.get("view");
+      var q = params.get("q");
+      if (q) { state.searchQuery = q; save(); }
+      if (params.get("new") === "1") newChat();
+      else if (view && ["chat", "search", "artifacts", "routines", "radar", "connect"].indexOf(view) >= 0) setView(view);
+      if (params.toString()) history.replaceState(null, "", location.pathname);
+    } catch (e) {}
+  }
+
   /* ---------- markdown (small, safe renderer) ---------- */
   function renderMarkdown(src) {
     if (!src) return "";
     var codeBlocks = [];
     var text = src.replace(/```(\w*)\n?([\s\S]*?)```/g, function (m, lang, code) {
       var i = codeBlocks.length;
-      codeBlocks.push('<pre><code>' + esc(code.replace(/\n$/, "")) + "</code></pre>");
+      var langLabel = lang ? esc(lang) : "código";
+      codeBlocks.push('<div class="codeblock"><div class="codeblock__bar"><span>' + langLabel + '</span><button class="codeblock__copy" type="button">Copiar</button></div><pre><code>' + esc(code.replace(/\n$/, "")) + "</code></pre></div>");
       return "\u0000CB" + i + "\u0000";
     });
     text = esc(text);
@@ -220,44 +367,56 @@
     var body;
     if (!hasMessages) {
       body = '<div class="empty">' +
-        '<img class="empty__logo" src="/static/logo.svg" alt="giallpro" width="56" height="56" />' +
-        '<h1>¿En qué te puedo ayudar <em>hoy</em>?</h1>' +
+        '<img class="empty__logo" src="/static/logo.svg" alt="giallpro" width="64" height="64" />' +
+        '<h1>\u00bfEn qu\u00e9 te puedo ayudar <em>hoy</em>?</h1>' +
         '<p>Tu asistente personal con IA, gratis para todos. Pregunta, crea, organiza y automatiza lo que necesites.</p>' +
         '<div class="chips">' + CHIPS.map(function (c) {
           return '<button class="chip" data-chip="' + esc(c.prompt) + '" type="button">' + esc(c.text) + "<small>" + esc(c.sub) + "</small></button>";
-        }).join("") + "</div></div>";
+        }).join("") + "</div>" +
+        '<div class="quick-links"><span class="quick-links__label">Funciones</span>' +
+          '<button class="quick-link" data-nav="search" type="button">' + ICON.search + " Buscar</button>" +
+          '<button class="quick-link" data-nav="artifacts" type="button">' + ICON.artifacts + " Artefactos</button>" +
+          '<button class="quick-link" data-nav="routines" type="button">' + ICON.routines + " Rutinas</button>" +
+          '<button class="quick-link" data-nav="radar" type="button">' + ICON.radar + " Radar</button>" +
+          '<button class="quick-link" data-nav="connect" type="button">' + ICON.connect + " Conectar</button>" +
+        "</div></div>";
     } else {
-      body = '<div class="chat__inner">' + chat.messages.map(messageHtml).join("") + "</div>";
+      body = '<div class="chat__inner">' + chat.messages.map(function (m, i) { return messageHtml(m, i, chat.messages.length); }).join("") + "</div>";
     }
     container.innerHTML =
       '<div class="chat">' +
         '<div class="chat__scroll" id="chatScroll">' + body + "</div>" +
+        '<button class="scroll-down" id="scrollDownBtn" type="button" aria-label="Ir al final">' + ICON.chevronDown + "</button>" +
         '<div class="composer-wrap"><form class="composer" id="composer" autocomplete="off">' +
           '<button class="composer__btn" id="attachBtn" type="button" title="Adjuntar archivo" aria-label="Adjuntar archivo">' + ICON.clip + "</button>" +
-          '<textarea id="composerInput" rows="1" placeholder="Escribe o dicta tu mensaje…" aria-label="Mensaje"></textarea>' +
+          '<textarea id="composerInput" rows="1" placeholder="Escribe o dicta tu mensaje\u2026" aria-label="Mensaje"></textarea>' +
           '<button class="composer__btn" id="micBtn" type="button" title="Dictar por voz" aria-label="Dictar por voz">' + ICON.mic + "</button>" +
           '<button class="composer__btn composer__send" id="sendBtn" type="submit" title="Enviar" aria-label="Enviar"' + (streaming ? " disabled" : "") + ">" + ICON.send + "</button>" +
         "</form>" +
-        '<div class="composer__hint">giallpro puede equivocarse. Verifica la información importante.</div>' +
+        '<div class="composer__hint">giallpro puede equivocarse. Verifica la informaci\u00f3n importante.</div>' +
         "</div></div>";
     bindComposer();
     bindMessageActions();
+    bindScrollDown();
     if (hasMessages) scrollToBottom($("#chatScroll"));
   }
 
-  function messageHtml(m, i) {
+  function messageHtml(m, i, total) {
     var isUser = m.role === "user";
     var content = isUser
       ? '<div class="md"><p>' + esc(m.content).replace(/\n/g, "<br>") + "</p></div>"
       : renderMarkdown(m.content);
+    var roleName = isUser ? "T\u00fa" : ("giallpro" + (m.persona && m.persona !== "general" ? " \u00b7 " + esc(personaName(m.persona)) : ""));
     var actions = isUser ? "" :
       '<div class="msg__actions">' +
         '<button class="mini-btn" data-msg-action="save" data-i="' + i + '" type="button">' + ICON.save + " Guardar artefacto</button>" +
         '<button class="mini-btn" data-msg-action="copy" data-i="' + i + '" type="button">' + ICON.copy + " Copiar</button>" +
+        '<button class="mini-btn" data-msg-action="download" data-i="' + i + '" type="button">' + ICON.download + " Descargar</button>" +
+        (i === total - 1 ? '<button class="mini-btn" data-msg-action="regen" data-i="' + i + '" type="button">' + ICON.refresh + " Regenerar</button>" : "") +
       "</div>";
     return '<div class="msg msg--' + (isUser ? "user" : "assistant") + '">' +
-      '<div class="msg__avatar">' + (isUser ? ICON.user : "✳") + "</div>" +
-      '<div class="msg__body"><div class="msg__role">' + (isUser ? "Tú" : "giallpro") + "</div>" +
+      '<div class="msg__avatar">' + (isUser ? ICON.user : "\u2733") + "</div>" +
+      '<div class="msg__body"><div class="msg__role">' + roleName + "</div>" +
       '<div class="msg__content">' + content + "</div>" + actions + "</div></div>";
   }
 
@@ -267,9 +426,13 @@
       (function (btn) {
         btn.addEventListener("click", function () {
           var chat = getActiveChat(); if (!chat) return;
-          var msg = chat.messages[+btn.getAttribute("data-i")];
+          var index = +btn.getAttribute("data-i");
+          var msg = chat.messages[index];
           if (!msg) return;
-          if (btn.getAttribute("data-msg-action") === "copy") copyText(msg.content);
+          var action = btn.getAttribute("data-msg-action");
+          if (action === "copy") copyText(msg.content);
+          else if (action === "download") downloadMessage(msg, index);
+          else if (action === "regen") regenerate();
           else saveArtifact(msg.content);
         });
       })(btns[i]);
@@ -331,11 +494,13 @@
   }
 
   /* ---------- streaming chat ---------- */
-  async function streamChat(messages, onDelta) {
+  async function streamChat(messages, onDelta, options) {
+    var body = { messages: messages };
+    if (options && options.system) body.system = options.system;
     var res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: messages })
+      body: JSON.stringify(body)
     });
     if (!res.ok || !res.body) throw new Error("No se pudo conectar con la IA.");
     var reader = res.body.getReader();
@@ -371,7 +536,12 @@
     state.view = "chat";
     save();
     renderAll();
+    await complete(chat);
+  }
 
+  async function complete(chat) {
+    if (streaming) return;
+    if (!chat || !chat.messages.length) return;
     streaming = true;
     var sendBtn = $("#sendBtn"); if (sendBtn) sendBtn.disabled = true;
     var scroll = $("#chatScroll");
@@ -379,9 +549,11 @@
     if (!listEl) { renderAll(); listEl = $(".chat__inner"); }
     if (!listEl) { streaming = false; return; }
 
+    var persona = currentPersona();
+    var roleLabel = "giallpro" + (persona.id !== "general" ? " \u00b7 " + esc(persona.name) : "");
     var wrap = document.createElement("div");
-    wrap.className = "msg msg--assistant";
-    wrap.innerHTML = '<div class="msg__avatar">✳</div><div class="msg__body"><div class="msg__role">giallpro</div>' +
+    wrap.className = "msg msg--assistant is-streaming";
+    wrap.innerHTML = '<div class="msg__avatar">\u2733</div><div class="msg__body"><div class="msg__role">' + roleLabel + "</div>" +
       '<div class="msg__content"><div class="typing"><span></span><span></span><span></span></div></div></div>';
     listEl.appendChild(wrap);
     scrollToBottom(scroll);
@@ -395,18 +567,32 @@
         if (!started) { started = true; contentEl.innerHTML = ""; }
         contentEl.innerHTML = renderMarkdown(acc);
         scrollToBottom(scroll);
-      });
+      }, { system: persona.prompt });
     } catch (err) {
-      if (!acc) contentEl.innerHTML = '<p style="color:var(--danger)">' + esc(err.message || "Error de conexión") + "</p>";
-      else { acc += "\n\n_[Se interrumpió la conexión]_"; contentEl.innerHTML = renderMarkdown(acc); }
+      if (!acc) contentEl.innerHTML = '<p style="color:var(--danger)">' + esc(err.message || "Error de conexi\u00f3n") + "</p>";
+      else { acc += "\n\n_[Se interrumpi\u00f3 la conexi\u00f3n]_"; contentEl.innerHTML = renderMarkdown(acc); }
     }
 
-    if (!acc.trim()) acc = "No he podido generar una respuesta ahora mismo. Inténtalo de nuevo.";
-    chat.messages.push({ role: "assistant", content: acc.trim(), ts: Date.now() });
+    if (!acc.trim()) acc = "No he podido generar una respuesta ahora mismo. Int\u00e9ntalo de nuevo.";
+    chat.messages.push({ role: "assistant", content: acc.trim(), ts: Date.now(), persona: persona.id });
     streaming = false;
     save();
     renderAll();
     scrollToBottom($("#chatScroll"));
+  }
+
+  async function regenerate() {
+    if (streaming) return;
+    var chat = getActiveChat();
+    if (!chat || !chat.messages.length) { toast("No hay nada que regenerar."); return; }
+    while (chat.messages.length && chat.messages[chat.messages.length - 1].role === "assistant") chat.messages.pop();
+    if (!chat.messages.length || chat.messages[chat.messages.length - 1].role !== "user") {
+      toast("No hay nada que regenerar.");
+      return;
+    }
+    save();
+    renderAll();
+    await complete(chat);
   }
 
   function askOnce(prompt) {
@@ -417,7 +603,9 @@
   /* ---------- artifacts ---------- */
   function saveArtifact(content) {
     var firstLine = (content || "").split("\n").map(function (l) { return l.replace(/^#+\s*/, "").trim(); }).filter(Boolean)[0] || "Artefacto";
-    state.artifacts.unshift({ id: uid(), title: firstLine.slice(0, 70), content: content, ts: Date.now() });
+    var title = firstLine.slice(0, 70);
+    if (firstLine.length > title.length) title = title.replace(/\s+\S*$/, "") + "…";
+    state.artifacts.unshift({ id: uid(), title: title, content: content, ts: Date.now() });
     save();
     toast("Guardado en Artefactos");
     if (state.view === "artifacts") renderView();
@@ -425,9 +613,12 @@
 
   function renderArtifacts(container) {
     var html = '<div class="panel"><div class="panel__head"><h2>Artefactos</h2>' +
-      "<p>Guarda respuestas útiles de giallpro como documentos reutilizables. Todo se guarda en este navegador.</p></div>";
+      "<p>Guarda respuestas \u00fatiles de giallpro como documentos reutilizables. Todo se guarda en este navegador.</p></div>";
+    if (state.artifacts.length) {
+      html += '<div class="panel__tools"><button class="btn btn--ghost" id="artExport" type="button">' + ICON.download + " Exportar JSON</button></div>";
+    }
     if (!state.artifacts.length) {
-      html += '<div class="empty-state">Aún no tienes artefactos.<br>En el chat, pulsa <strong>Guardar artefacto</strong> bajo una respuesta de giallpro.</div>';
+      html += '<div class="empty-state">A\u00fan no tienes artefactos.<br>En el chat, pulsa <strong>Guardar artefacto</strong> bajo una respuesta de giallpro.</div>';
     } else {
       html += '<div class="list-grid">' + state.artifacts.map(function (a) {
         return '<div class="card"><div class="card__top"><div class="card__icon">' + ICON.artifacts + "</div>" +
@@ -435,6 +626,7 @@
           '<div class="card__body" style="max-height:220px;overflow:auto">' + esc(a.content) + "</div>" +
           '<div class="card__actions">' +
             '<button class="btn btn--ghost" data-copy-artifact="' + a.id + '" type="button">' + ICON.copy + " Copiar</button>" +
+            '<button class="btn btn--ghost" data-dl-artifact="' + a.id + '" type="button">' + ICON.download + " Descargar</button>" +
             '<button class="btn btn--ghost btn--danger" data-del-artifact="' + a.id + '" type="button">' + ICON.trash + " Eliminar</button>" +
           "</div></div>";
       }).join("") + "</div>";
@@ -447,12 +639,17 @@
         if (a) copyText(a.content);
       });
     });
+    document.querySelectorAll("[data-dl-artifact]").forEach(function (btn) {
+      btn.addEventListener("click", function () { downloadArtifact(btn.getAttribute("data-dl-artifact")); });
+    });
     document.querySelectorAll("[data-del-artifact]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.artifacts = state.artifacts.filter(function (x) { return x.id !== btn.getAttribute("data-del-artifact"); });
         save(); renderView(); toast("Artefacto eliminado");
       });
     });
+    var exp = $("#artExport");
+    if (exp) exp.addEventListener("click", exportArtifacts);
   }
 
   /* ---------- routines ---------- */
@@ -550,13 +747,16 @@
   /* ---------- radar ---------- */
   function renderRadar(container) {
     var html = '<div class="panel"><div class="panel__head"><h2>Radar</h2>' +
-      "<p>giallpro trabaja en segundo plano y te propone formas de ayudarte: ideas, recordatorios y mejoras para tu día.</p></div>";
-    html += '<div class="card"><div class="field"><label for="radarTopic">¿Sobre qué quieres ideas? (opcional)</label>' +
-      '<input class="input" id="radarTopic" placeholder="Ej: productividad, finanzas, bienestar, mi negocio…" value="' + esc(state.radarTopic) + '" /></div>' +
+      "<p>giallpro trabaja en segundo plano y te propone formas de ayudarte: ideas, recordatorios y mejoras para tu d\u00eda.</p></div>";
+    html += '<div class="card"><div class="field"><label for="radarTopic">\u00bfSobre qu\u00e9 quieres ideas? (opcional)</label>' +
+      '<input class="input" id="radarTopic" placeholder="Ej: productividad, finanzas, bienestar, mi negocio\u2026" value="' + esc(state.radarTopic) + '" /></div>' +
       '<button class="btn btn--primary" id="radarScan" type="button"' + (state._radarScanning ? " disabled" : "") + ">" +
-      (state._radarScanning ? '<span class="spinner"></span> Escaneando…' : ICON.spark + " Escanear ahora") + "</button></div>";
+      (state._radarScanning ? '<span class="spinner"></span> Escaneando\u2026' : ICON.spark + " Escanear ahora") + "</button></div>";
+    if (state.radar.length) {
+      html += '<div class="panel__tools"><button class="btn btn--ghost btn--danger" id="radarClear" type="button">' + ICON.trash + " Limpiar todo</button></div>";
+    }
     if (!state.radar.length) {
-      html += '<div class="empty-state">El Radar está vacío. Pulsa <strong>Escanear ahora</strong> para recibir sugerencias proactivas.</div>';
+      html += '<div class="empty-state">El Radar est\u00e1 vac\u00edo. Pulsa <strong>Escanear ahora</strong> para recibir sugerencias proactivas.</div>';
     } else {
       html += '<div class="list-grid">' + state.radar.map(function (item) {
         return '<div class="card"><div class="card__top"><div class="card__icon">' + ICON.radar + "</div>" +
@@ -573,6 +773,8 @@
       state.radarTopic = $("#radarTopic").value || "";
       scanRadar();
     });
+    var clear = $("#radarClear");
+    if (clear) clear.addEventListener("click", function () { state.radar = []; save(); renderView(); toast("Radar vaciado"); });
     document.querySelectorAll("[data-del-radar]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.radar = state.radar.filter(function (x) { return x.id !== btn.getAttribute("data-del-radar"); });
@@ -607,7 +809,17 @@
         '<div class="row__main"><div class="row__title">' + esc(c.name) + '</div><div class="row__sub">' + esc(c.desc) + "</div></div>" +
         '<label class="switch" title="Conectar / desconectar"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + " /><span></span></label></div>";
     }).join("") + "</div>";
-    html += '<p class="section-note">Versión libre gratuita: aquí se guarda el estado de cada conector en tu navegador. Para sincronización real (WhatsApp, Gmail, Calendar, Drive) hacen falta credenciales OAuth en el servidor — los conectores están preparados para conectarse a un backend propio.</p></div>';
+    html += '<div class="card app-card"><div class="card__top"><div class="card__icon">' + ICON.install + "</div>" +
+      '<div class="card__grow"><div class="card__title">Aplicaci\u00f3n y datos</div>' +
+      '<div class="card__meta">Instala giallpro, descarga el logo o ll\u00e9vate tus datos</div></div></div>' +
+      '<div class="card__actions">' +
+        '<button class="btn" id="installBtn" type="button">' + ICON.install + " Instalar app</button>" +
+        '<a class="btn" href="/static/logo.svg" download="giallpro-logo.svg">' + ICON.download + " Logo SVG</a>" +
+        '<a class="btn" href="/static/icons/icon-512.png" download="giallpro-icon-512.png">' + ICON.download + " Icono PNG</a>" +
+        '<button class="btn" id="exportDataBtn" type="button">' + ICON.download + " Exportar datos</button>" +
+        '<button class="btn btn--ghost btn--danger" id="clearDataBtn" type="button">' + ICON.trash + " Borrar datos</button>" +
+      "</div></div>";
+    html += '<p class="section-note">Versi\u00f3n libre gratuita: aqu\u00ed se guarda el estado de cada conector en tu navegador. Para sincronizaci\u00f3n real (WhatsApp, Gmail, Calendar, Drive) hacen falta credenciales OAuth en el servidor \u2014 los conectores est\u00e1n preparados para conectarse a un backend propio.</p></div>';
     container.innerHTML = html;
     document.querySelectorAll("[data-connector]").forEach(function (cb) {
       cb.addEventListener("change", function () {
@@ -616,6 +828,9 @@
         toast((cb.checked ? "Conector activado: " : "Conector desactivado: ") + cb.getAttribute("data-connector"));
       });
     });
+    var install = $("#installBtn"); if (install) install.addEventListener("click", installApp);
+    var exp = $("#exportDataBtn"); if (exp) exp.addEventListener("click", exportData);
+    var clr = $("#clearDataBtn"); if (clr) clr.addEventListener("click", clearData);
   }
 
   /* ---------- search ---------- */
@@ -645,16 +860,16 @@
     if (chatResults.length) {
       html += '<div class="result-group"><h3>Conversaciones</h3>' + chatResults.map(function (c) {
         return '<div class="row" data-open-chat="' + c.id + '" style="cursor:pointer"><div class="row__icon">' + ICON.chat + "</div>" +
-          '<div class="row__main"><div class="row__title">' + esc(c.title || "Conversación") + '</div><div class="row__sub">' + esc(snippet(c, q)) + "</div></div></div>";
+          '<div class="row__main"><div class="row__title">' + highlight(c.title || "Conversaci\u00f3n", q) + '</div><div class="row__sub">' + highlight(snippet(c, q), q) + "</div></div></div>";
       }).join("") + "</div>";
     }
     if (artResults.length) {
       html += '<div class="result-group"><h3>Artefactos</h3>' + artResults.map(function (a) {
         return '<div class="row"><div class="row__icon">' + ICON.artifacts + "</div>" +
-          '<div class="row__main"><div class="row__title">' + esc(a.title) + '</div><div class="row__sub">' + esc((a.content || "").slice(0, 140)) + "</div></div></div>";
+          '<div class="row__main"><div class="row__title">' + highlight(a.title, q) + '</div><div class="row__sub">' + highlight((a.content || "").slice(0, 140), q) + "</div></div></div>";
       }).join("") + "</div>";
     }
-    if (!chatResults.length && !artResults.length) html = '<div class="empty-state">Sin resultados para “' + esc(state.searchQuery) + "”.</div>";
+    if (!chatResults.length && !artResults.length) html = '<div class="empty-state">Sin resultados para \u201c' + esc(state.searchQuery) + "\u201d.</div>";
     box.innerHTML = html;
   }
   function snippet(chat, q) {
@@ -674,6 +889,13 @@
 
   /* ---------- global events ---------- */
   document.addEventListener("click", function (e) {
+    var codeCopy = e.target.closest(".codeblock__copy");
+    if (codeCopy) {
+      var blockEl = codeCopy.closest(".codeblock");
+      var codeEl = blockEl ? blockEl.querySelector("code") : null;
+      if (codeEl) copyText(codeEl.textContent);
+      return;
+    }
     var delBtn = e.target.closest("[data-del-chat]");
     if (delBtn) { e.stopPropagation(); deleteChat(delBtn.getAttribute("data-del-chat")); return; }
     var navBtn = e.target.closest("[data-nav]");
@@ -692,6 +914,37 @@
     $("#accountBtn").addEventListener("click", function () {
       toast("giallpro es gratis y no necesita cuenta. Tus datos viven en este navegador.");
     });
+    renderPersonaOptions();
+    var personaSel = $("#personaSel");
+    if (personaSel) personaSel.addEventListener("change", function (e) {
+      state.persona = e.target.value || "general";
+      save();
+      toast("Personalidad: " + currentPersona().name);
+    });
+    var expBtn = $("#exportChatBtn"); if (expBtn) expBtn.addEventListener("click", exportChat);
+    var instTop = $("#installTop"); if (instTop) instTop.addEventListener("click", installApp);
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault(); deferredInstall = e; updateInstallUI();
+    });
+    window.addEventListener("appinstalled", function () {
+      deferredInstall = null; updateInstallUI(); toast("giallpro instalada 🎉");
+    });
+    document.addEventListener("keydown", function (e) {
+      var mod = e.metaKey || e.ctrlKey;
+      var tag = (e.target && e.target.tagName) || "";
+      var typing = tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable);
+      if (mod && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        setView("search");
+        setTimeout(function () { var i = $("#searchInput"); if (i) i.focus(); }, 60);
+      } else if (!mod && e.key === "/" && !typing) {
+        e.preventDefault();
+        var ta = $("#composerInput"); if (ta) ta.focus();
+      } else if (e.key === "Escape") {
+        closeSidebar();
+      }
+    });
+    registerServiceWorker();
     $("#fileInput").addEventListener("change", function (e) {
       var files = Array.prototype.slice.call(e.target.files || []);
       if (!files.length) return;
@@ -707,6 +960,7 @@
       e.target.value = "";
     });
     renderAll();
+    handleShortcutParams();
     setTimeout(runDueRoutines, 1200);
   }
 

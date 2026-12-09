@@ -1,81 +1,143 @@
-# giallpro — by lologiambo
+<div align="center">
 
-**Asistente personal con IA, gratis para todos.** Una app de chat con todo lo que necesitas para organizar tu día, crear contenido y automatizar lo repetido. Interfaz oscura, marca propia y **sin registro, sin pagos y sin llaves de API**.
+<img src="static/logo.svg" width="96" alt="giallpro" />
 
-> giallpro es un proyecto original inspirado en la idea de "asistente personal con IA". No está afiliado, asociado ni respaldado por Zapia ni por ninguna otra marca. Todo el código, el diseño y la identidad visual son originales.
+# giallpro
 
-## Funciones
+**by lologiambo** · Tu asistente personal con IA, gratis para todos.
 
-- **Chat con IA** en streaming, con historial de conversaciones guardado en tu navegador.
-- **Buscar** en conversaciones y artefactos guardados.
-- **Artefactos**: guarda cualquier respuesta como documento reutilizable (copiar / eliminar).
-- **Rutinas**: crea tareas recurrentes (manual / diaria / semanal) y ejecútalas con un clic. Las rutinas diarias/semanales pendientes se ejecutan al abrir la app.
+[![Abrir la app](https://img.shields.io/badge/%E2%96%B6%20Abrir%20la%20app-work--1-f7ce5b?style=for-the-badge&labelColor=0b0c0f)](https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Florenzogiamborino-creator%2Fgiallpro&project-name=giallpro&repository-name=giallpro&env=GIALPRO_LLM_URL,GIALPRO_LLM_MODEL,GIALPRO_LLM_API_KEY&envDescription=Opcional:%20endpoint%20OpenAI-compatible,%20modelo%20y%20API%20key%20gratuita%20(p.%20ej.%20Gemini).%20Sin%20variables%20usa%20Pollinations.)
+
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-instalable-5A0FC8)
+![License](https://img.shields.io/badge/license-MIT-f7ce5b)
+
+<sub>Chat · Buscar · Artefactos · Rutinas · Radar · Conectores · PWA instalable</sub>
+
+</div>
+
+---
+
+> **Este repositorio contiene el código.** Para *usar* la app, abre el botón **Abrir la app** o despliégala en Vercel (1 clic). La página del repo solo muestra esta documentación.
+
+## ▶️ Abrir la app
+
+- **Demo en vivo:** <https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/> *(temporal)*
+- **Tu dominio corto en Vercel:** pulsa **Deploy with Vercel** y el proyecto quedará en `https://giallpro.vercel.app` (o `tu-proyecto.vercel.app`).
+
+**¿Dónde está el chat?** Al abrir la app, el chat es la caja de abajo: escribe y pulsa Enter. Las funciones están en la barra lateral izquierda y, en el inicio, como botones bajo las sugerencias. En móvil, abre el menú con **☰**.
+
+## 📸 Capturas
+
+![Inicio de giallpro](docs/preview.png)
+![Chat con personalidad Coach y bloque de código](docs/chat.png)
+
+## ✨ Funciones
+
+- **Chat con IA en streaming** y historial guardado en tu navegador.
+- **Personalidades**: General, Coach, Código, Creativo y Estudio (se envían como *system prompt*).
+- **Regenerar** la última respuesta sin duplicar el mensaje del usuario.
+- **Descargar** la conversación completa o una respuesta suelta en Markdown.
+- **Bloques de código** con etiqueta de lenguaje y botón **Copiar**.
+- **Buscar** en conversaciones y artefactos, con **resaltado** de coincidencias.
+- **Artefactos**: guarda respuestas como documentos, descárgalos o expórtalos a JSON.
+- **Rutinas**: tareas manuales, diarias o semanales; se ejecutan al abrir la app.
 - **Radar**: sugerencias proactivas generadas por la IA.
-- **Conectar**: panel de conectores (WhatsApp, Gmail, Google Calendar, Drive, Contactos) listo para engancharse a un backend OAuth propio.
-- **Dictado por voz** (Web Speech API) y **adjuntar archivos de texto** como contexto.
-- **100% gratis**: usa un endpoint de IA gratuito y sin API key (Pollinations, formato OpenAI) desde el backend.
+- **Conectores**: panel de WhatsApp, Gmail, Calendar, Drive y Contactos (estado local, listo para OAuth propio).
+- **PWA instalable**: manifest, iconos, modo *standalone* y service worker con shell offline.
+- **Dictado por voz** y **adjuntar archivos de texto** como contexto.
+- **Atajos**: `Ctrl/Cmd+K` buscar, `/` enfocar el chat, `Esc` cerrar el menú.
+- **Enlaces directos**: `?new=1`, `?view=search&q=coach`, `?persona=code`.
+- **Animaciones y microinteracciones** con respeto a `prefers-reduced-motion`.
+- **100% gratis y sin registro**. Tus datos viven en tu navegador.
 
-## Cómo funciona la IA gratuita
+## 🚀 Desplegar en Vercel (recomendado)
 
-El backend (`app.py`) expone `POST /api/chat` y hace streaming hacia **cualquier endpoint compatible con OpenAI**. Hay dos formas de configurarlo:
+El repo ya incluye lo necesario para Vercel:
 
-**Opción A — sin clave (por defecto):** `https://text.pollinations.ai/openai`. Es gratis y no pide API key, pero limita a ~1 respuesta cada 45 s por IP.
+- `api/chat.js` → **Edge Function** con streaming SSF hacia cualquier endpoint OpenAI-compatible.
+- `api/health.js`, `api/models.js`.
+- `vercel.json` → rewrites de `/`, `/manifest.webmanifest`, `/sw.js`, `/favicon.ico`.
+- `static/` → SPA, iconos, logo y manifest.
 
-**Opción B — recomendada (capa gratuita de Google Gemini):**
+**Pasos**
+
+1. Entra en <https://vercel.com/new> e importa `lorenzogiamborino-creator/giallpro`.
+2. Framework preset: **Other**. Sin build command. Output: déjalo vacío.
+3. (Opcional, recomendado) Variables de entorno:
+   - `GIALPRO_LLM_URL` = `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
+   - `GIALPRO_LLM_MODEL` = `gemini-flash-latest`
+   - `GIALPRO_LLM_API_KEY` = tu clave gratuita de Gemini
+4. **Deploy**. Si el proyecto se llama `giallpro`, el dominio será `https://giallpro.vercel.app`.
+
+> Sin variables de entorno funciona igual con Pollinations (sin clave, límite ~45 s por IP). Con Gemini la experiencia es mucho más rápida y fiable.
+
+### CLI
 
 ```bash
-# crea un archivo .env (NO se sube al repo, ya está en .gitignore)
+npm i -g vercel
+vercel link          # conecta el repo
+vercel env add GIALPRO_LLM_API_KEY
+vercel --prod
+```
+
+## 💻 Ejecutar en local
+
+```bash
+git clone https://github.com/lorenzogiamborino-creator/giallpro.git
+cd giallpro
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env     # edita y pon tu clave (opcional)
+python3 app.py           # http://localhost:12000
+```
+
+`.env` (no se sube al repo):
+
+```bash
 GIALPRO_LLM_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
 GIALPRO_LLM_MODEL=gemini-flash-latest
-GIALPRO_LLM_API_KEY=tu-clave-de-gemini
+GIALPRO_LLM_API_KEY=tu-clave
 ```
 
-El backend carga automáticamente `.env` al arrancar. También puedes usar variables de entorno normales. Sirve cualquier proveedor compatible (Groq, OpenRouter, Pollinations con clave, etc.):
+## 🐳 Docker
 
 ```bash
-export GIALPRO_LLM_URL="https://tu-proveedor/v1/chat/completions"
-export GIALPRO_LLM_MODEL="tu-modelo"
-export GIALPRO_LLM_API_KEY="..."   # opcional
+docker build -t giallpro .
+docker run --rm -p 12000:12000 --env-file .env giallpro
 ```
 
-Nunca subas tu `.env` real ni tu clave al repositorio: usa `.env.example` como plantilla.
-
-## Ejecutar en local
-
-```bash
-pip install -r requirements.txt
-PORT=12000 python app.py
-# abre http://localhost:12000
-```
-
-## Desplegar
-
-Es una app FastAPI + estáticos. Sirve en cualquier host que ejecute Python:
-
-- **Render / Railway / Fly.io**: comando `uvicorn app:app --host 0.0.0.0 --port $PORT`.
-- **Docker** (opcional): `pip install -r requirements.txt` y arranca `app.py`.
-- **Vercel/Netlify**: no aplica directamente porque hay proxy de streaming; usa un host con Python.
-
-## Estructura
+## 🧠 Cómo funciona
 
 ```
-app.py              Backend FastAPI + proxy de IA con streaming
-static/index.html   Interfaz (SPA)
-static/styles.css   Diseño (tema oscuro, acento dorado)
-static/app.js       Lógica: chat, artefactos, rutinas, radar, conectores, búsqueda
-static/logo.svg     Logo original de giallpro
+static/index.html ── SPA (sin frameworks)
+static/app.js     ── estado, Markdown, streaming, PWA, atajos
+static/styles.css ── diseño oscuro + animaciones
+app.py            ── FastAPI: estáticos + /api/chat (streaming SSE)
+api/*.js          ── Edge Functions para Vercel (mismo contrato)
 ```
 
-## Privacidad
+El frontend habla con `POST /api/chat` (`messages` + `system` opcional). El backend añade su *system prompt* y hace streaming SSE con deltas. Cualquier proveedor compatible con OpenAI sirve (Gemini, Groq, OpenRouter, Pollinations…).
 
-Tus conversaciones, artefactos y rutinas se guardan **solo en el almacenamiento local de tu navegador** (`localStorage`). Nada se envía a un servidor propio más allá del texto que mandas al proveedor de IA para generar la respuesta.
+## 🔐 Privacidad y seguridad
 
-## Sobre los conectores
+- Conversaciones, artefactos y rutinas se guardan **solo en `localStorage`**.
+- `.env` y `.env.example` están preparados para no filtrar claves; `.env` está en `.gitignore`.
+- La API key se usa **solo en el servidor/Edge**; nunca llega al navegador.
+- Los conectores son un panel de estado: para sincronización real hacen falta credenciales OAuth en tu backend.
 
-El panel **Conectar** guarda el estado de cada conector localmente. Para sincronización real con WhatsApp/Gmail/Calendar/Drive se necesitan credenciales OAuth y endpoints propios; la interfaz ya está preparada para engancharlos.
+## 🗺️ Roadmap
 
-## Licencia
+- OAuth real para Gmail/Calendar/Drive.
+- Sincronización entre dispositivos.
+- Planificador 24/7 de rutinas en servidor.
+- Exportar/importar copia de seguridad completa.
+- Temas de color y modo claro.
 
-MIT — ver [LICENSE](LICENSE).
+## 📄 Licencia
+
+MIT. Proyecto **original** inspirado en la idea de “asistente personal con IA”. No está afiliado, asociado ni respaldado por Zapia ni por ninguna otra marca. Todo el código, el diseño y la identidad visual son propios.
 
 Hecho con cariño por **lologiambo**.

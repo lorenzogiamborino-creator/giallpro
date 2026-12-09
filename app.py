@@ -101,10 +101,13 @@ def _headers() -> dict[str, str]:
     return headers
 
 
-async def _complete(messages: list[dict[str, str]], model: str) -> str:
+async def _complete(
+    messages: list[dict[str, str]], model: str, system_extra: str = ""
+) -> str:
+    system = SYSTEM_PROMPT + (f"\n\n{system_extra}" if system_extra else "")
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
+        "messages": [{"role": "system", "content": system}, *messages],
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
         resp = await client.post(LLM_URL, json=payload, headers=_headers())
@@ -155,10 +158,12 @@ async def chat(request: Request):
     if not messages:
         return JSONResponse({"error": "Sin mensajes"}, status_code=400)
     model = body.get("model") or LLM_MODEL
+    system_extra = body.get("system")
+    system_extra = system_extra.strip()[:4000] if isinstance(system_extra, str) else ""
 
     async def event_stream():
         try:
-            content = await _complete(messages, model)
+            content = await _complete(messages, model, system_extra)
             async for chunk in _emit(content):
                 yield chunk
         except RateLimitError:
@@ -185,6 +190,31 @@ async def chat(request: Request):
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return FileResponse(
+        STATIC_DIR / "manifest.webmanifest",
+        media_type="application/manifest+json",
+    )
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(
+        STATIC_DIR / "sw.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    ico = STATIC_DIR / "icons" / "favicon.ico"
+    if ico.exists():
+        return FileResponse(ico, media_type="image/x-icon")
+    return FileResponse(STATIC_DIR / "logo.svg", media_type="image/svg+xml")
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
