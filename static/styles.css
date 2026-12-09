@@ -939,3 +939,16 @@ html[data-theme="marfil"] * { scrollbar-color: #cfc3ac transparent; }
 html[data-theme="neon"] .switch span { background: #232a52; }
 html[data-theme="neon"] .switch input:checked + span { background: linear-gradient(135deg, #5ef2ff, #b06bff); }
 .history { overflow-x: hidden; }
+
+/* Supabase setup */
+.cloud-form { display: grid; gap: 10px; margin: 14px 0 10px; }
+.cloud-field { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.cloud-field .input { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.cloud-email { display: flex; gap: 8px; margin-top: 10px; }
+.cloud-email .input { flex: 1; }
+.cloud-help { margin: 12px 0 4px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.cloud-help summary { cursor: pointer; color: var(--text); }
+.cloud-help ol { margin: 8px 0 0 18px; padding: 0; display: grid; gap: 6px; }
+.cloud-help code { color: var(--accent); font-size: 12px; word-break: break-all; }
+@media (max-width: 640px) { .cloud-email { flex-direction: column; } }
+.cloud-error { color: var(--danger); font-size: 12.5px; margin: 6px 0 0; min-height: 1em; line-height: 1.45; }

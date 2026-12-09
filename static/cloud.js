@@ -1,13 +1,16 @@
-/* giallpro · capa de nube con Supabase (Google OAuth + sincronización) */
+/* giallpro · nube con Supabase: Google, email y sincronización */
 (function () {
   "use strict";
 
   var TABLE = "giallpro_state";
+  var CONFIG_KEY = "giallpro.cloud.config.v1";
   var client = null;
-  var config = { url: "", anonKey: "", googleEnabled: false, googleScopes: "" };
+  var config = { url: "", anonKey: "", googleEnabled: false, googleScopes: "", source: "none" };
   var user = null;
   var saveTimer = null;
   var listeners = [];
+  var initPromise = null;
+  var authBound = false;
 
   function emit(evt) {
     listeners.forEach(function (fn) {
@@ -17,64 +20,150 @@
 
   function on(fn) { if (typeof fn === "function") listeners.push(fn); }
 
-  async function init() {
+  function readLocalConfig() {
+    try {
+      var raw = localStorage.getItem(CONFIG_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      if (obj && obj.supabaseUrl && obj.supabaseAnonKey) return obj;
+    } catch (e) { /* configuración local corrupta */ }
+    return null;
+  }
+
+  function saveLocalConfig(obj) {
+    try { localStorage.setItem(CONFIG_KEY, JSON.stringify(obj)); } catch (e) {}
+  }
+
+  function clearLocalConfig() {
+    try { localStorage.removeItem(CONFIG_KEY); } catch (e) {}
+  }
+
+  async function loadConfig() {
+    var local = readLocalConfig();
+    if (local) {
+      config.url = String(local.supabaseUrl || "").trim().replace(/\/$/, "");
+      config.anonKey = String(local.supabaseAnonKey || "").trim();
+      config.googleEnabled = true;
+      config.googleScopes = String(local.googleScopes || "").trim();
+      config.source = "local";
+      return;
+    }
     try {
       var res = await fetch("/api/config", { cache: "no-store", headers: { Accept: "application/json" } });
       if (res.ok) {
         var data = await res.json();
-        config.url = (data.supabaseUrl || "").trim();
-        config.anonKey = (data.supabaseAnonKey || "").trim();
+        config.url = String(data.supabaseUrl || "").trim().replace(/\/$/, "");
+        config.anonKey = String(data.supabaseAnonKey || "").trim();
         config.googleEnabled = Boolean(data.googleEnabled);
-        config.googleScopes = (data.googleScopes || "").trim();
+        config.googleScopes = String(data.googleScopes || "").trim();
+        config.source = config.url && config.anonKey ? "server" : "none";
       }
-    } catch (e) { /* sin config: seguimos en local */ }
+    } catch (e) { /* sin backend: modo local */ }
+  }
 
-    if (!config.url || !config.anonKey) {
-      emit({ type: "unconfigured", reason: "config" });
-      return { ready: false, user: null };
-    }
-    if (!window.supabase || typeof window.supabase.createClient !== "function") {
-      emit({ type: "unconfigured", reason: "lib" });
-      return { ready: false, user: null };
-    }
+  async function init() {
+    if (initPromise) return initPromise;
+    initPromise = (async function () {
+      config = { url: "", anonKey: "", googleEnabled: false, googleScopes: "", source: "none" };
+      await loadConfig();
 
-    try {
-      client = window.supabase.createClient(config.url, config.anonKey, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true,
-          flowType: "pkce",
-        },
-      });
-      var sessionRes = await client.auth.getSession();
-      var session = sessionRes && sessionRes.data ? sessionRes.data.session : null;
-      user = session ? session.user : null;
+      if (!config.url || !config.anonKey) {
+        emit({ type: "unconfigured", reason: "config" });
+        return { ready: false, user: null, source: config.source };
+      }
+      if (!window.supabase || typeof window.supabase.createClient !== "function") {
+        emit({ type: "unconfigured", reason: "lib" });
+        return { ready: false, user: null, source: config.source };
+      }
 
-      client.auth.onAuthStateChange(function (event, nextSession) {
-        var previous = user;
-        user = nextSession ? nextSession.user : null;
-        if (event === "SIGNED_IN" && (!previous || previous.id !== (user && user.id))) {
-          emit({ type: "signed-in", user: user });
-        } else if (event === "SIGNED_OUT") {
-          emit({ type: "signed-out" });
-        } else {
-          emit({ type: "auth", event: event, user: user });
+      try {
+        client = window.supabase.createClient(config.url, config.anonKey, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true,
+            flowType: "pkce",
+          },
+        });
+        var sessionRes = await client.auth.getSession();
+        var session = sessionRes && sessionRes.data ? sessionRes.data.session : null;
+        user = session ? session.user : null;
+
+        if (!authBound) {
+          authBound = true;
+          client.auth.onAuthStateChange(function (event, nextSession) {
+            var previous = user;
+            user = nextSession ? nextSession.user : null;
+            if (event === "SIGNED_IN" && (!previous || previous.id !== (user && user.id))) {
+              emit({ type: "signed-in", user: user });
+            } else if (event === "SIGNED_OUT") {
+              emit({ type: "signed-out" });
+            } else {
+              emit({ type: "auth", event: event, user: user });
+            }
+          });
         }
-      });
 
-      emit({ type: "ready", ready: true, user: user });
-      return { ready: true, user: user };
-    } catch (e) {
-      client = null;
-      emit({ type: "unconfigured", reason: "init", error: e });
-      return { ready: false, user: null };
+        emit({ type: "ready", ready: true, user: user, source: config.source });
+        return { ready: true, user: user, source: config.source };
+      } catch (e) {
+        client = null;
+        emit({ type: "unconfigured", reason: "init", error: e });
+        return { ready: false, user: null, source: config.source };
+      }
+    })();
+    return initPromise;
+  }
+
+  function resetClient() {
+    clearTimeout(saveTimer);
+    client = null;
+    user = null;
+    initPromise = null;
+    authBound = false;
+  }
+
+  async function setConfig(url, key) {
+    url = String(url || "").trim().replace(/\/$/, "");
+    key = String(key || "").trim();
+    if (!/^https?:\/\/\S+$/i.test(url) || key.length < 20) {
+      return { ready: false, error: new Error("URL o anon key no válidas") };
     }
+    try {
+      var probe = await fetch(url + "/auth/v1/settings", {
+        headers: { apikey: key, Authorization: "Bearer " + key },
+      });
+      if (probe.status === 401 || probe.status === 403) {
+        return { ready: false, error: new Error("La anon key no pertenece a ese proyecto.") };
+      }
+      if (!probe.ok) {
+        return { ready: false, error: new Error("Supabase respondió " + probe.status + ". Revisa la URL.") };
+      }
+    } catch (e) {
+      return { ready: false, error: new Error("No se pudo contactar con esa URL de Supabase.") };
+    }
+    saveLocalConfig({ supabaseUrl: url, supabaseAnonKey: key, googleScopes: "" });
+    resetClient();
+    return init();
+  }
+
+  async function clearConfig() {
+    clearLocalConfig();
+    resetClient();
+    return init();
   }
 
   function isConfigured() { return Boolean(client); }
   function getUser() { return user; }
-  function getConfig() { return { url: config.url, googleEnabled: config.googleEnabled, googleScopes: config.googleScopes }; }
+
+  function getConfig() {
+    return {
+      url: config.url,
+      googleEnabled: config.googleEnabled,
+      googleScopes: config.googleScopes,
+      source: config.source,
+    };
+  }
 
   async function signInWithGoogle() {
     if (!client) return { error: new Error("Supabase no configurado") };
@@ -84,6 +173,16 @@
     };
     if (config.googleScopes) options.scopes = config.googleScopes;
     var res = await client.auth.signInWithOAuth({ provider: "google", options: options });
+    if (res && res.error) emit({ type: "error", error: res.error });
+    return res;
+  }
+
+  async function signInWithEmail(email) {
+    if (!client) return { error: new Error("Supabase no configurado") };
+    var res = await client.auth.signInWithOtp({
+      email: String(email || "").trim(),
+      options: { emailRedirectTo: location.origin + location.pathname },
+    });
     if (res && res.error) emit({ type: "error", error: res.error });
     return res;
   }
@@ -157,7 +256,10 @@
     isConfigured: isConfigured,
     getUser: getUser,
     getConfig: getConfig,
+    setConfig: setConfig,
+    clearConfig: clearConfig,
     signInWithGoogle: signInWithGoogle,
+    signInWithEmail: signInWithEmail,
     signOut: signOut,
     getProviderToken: getProviderToken,
     loadState: loadState,

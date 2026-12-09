@@ -139,8 +139,9 @@
         '<span class="account__sync account__sync--' + esc(cloudState.status) + '" title="' + esc(syncLabel()) + '"></span>';
       btn.title = "Cuenta y nube · " + syncLabel();
     } else {
-      btn.innerHTML = '<span class="account__dot account__dot--off"></span><span class="account__label">Iniciar sesión con Google</span>';
-      btn.title = cloudConfigured() ? "Iniciar sesión con Google" : "Configura Supabase para activar la nube";
+      btn.innerHTML = '<span class="account__dot account__dot--off"></span><span class="account__label">' +
+        (cloudConfigured() ? "Iniciar sesión" : "Configurar cuenta") + "</span>";
+      btn.title = cloudConfigured() ? "Iniciar sesión con Google o email" : "Conecta tu proyecto Supabase";
     }
   }
 
@@ -157,13 +158,15 @@
   function cloudSignIn() {
     if (!cloud) { toast("La nube no está disponible."); return; }
     if (!cloudConfigured()) {
-      toast("Falta configurar Supabase (SUPABASE_URL + SUPABASE_ANON_KEY).");
+      setView("connect");
+      toast("Conecta tu proyecto Supabase aquí para activar la cuenta.");
+      setTimeout(function () { var f = $("#sbUrl"); if (f) f.focus(); }, 100);
       return;
     }
     toast("Abriendo Google…");
     cloud.signInWithGoogle().then(function (res) {
-      if (res && res.error) toast("No se pudo iniciar sesión con Google.");
-    }).catch(function () { toast("No se pudo iniciar sesión con Google."); });
+      if (res && res.error) toast("Google: " + (res.error.message || "no disponible") + ". Prueba con el enlace por email.");
+    }).catch(function () { toast("No se pudo iniciar sesión con Google. Prueba con el enlace por email."); });
   }
 
   async function cloudSyncNow() {
@@ -291,12 +294,28 @@
   }
 
   function accountCardHtml() {
+    var cfg = (cloud && cloud.getConfig) ? cloud.getConfig() : {};
+    var redirect = location.origin + location.pathname;
     if (!cloudConfigured()) {
       return '<div class="card account-card">' +
         '<div class="card__top"><div class="card__icon">' + ICON.google + "</div>" +
         '<div class="card__grow"><div class="card__title">Cuenta y nube</div>' +
-        '<div class="card__meta">Supabase sin configurar</div></div></div>' +
-        '<p class="section-note">Añade <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code> en <code>.env</code> o en Vercel y ejecuta <code>supabase/schema.sql</code>. Después podrás entrar con Google y guardar tus chats.</p>' +
+        '<div class="card__meta">Conecta tu proyecto Supabase</div></div></div>' +
+        '<p class="section-note">Pega la URL y la anon key de tu proyecto para activar Google, el acceso por email y la sincronización. La anon key es pública; la seguridad la dan las políticas RLS.</p>' +
+        '<div class="cloud-form">' +
+          '<label class="cloud-field"><span>URL del proyecto</span><input class="input" id="sbUrl" type="url" placeholder="https://tuproyecto.supabase.co" autocomplete="off" spellcheck="false" /></label>' +
+          '<label class="cloud-field"><span>Anon public key</span><input class="input" id="sbKey" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..." autocomplete="off" spellcheck="false" /></label>' +
+          '<div class="card__actions"><button class="btn btn--google" id="sbSave" type="button">' + ICON.connect + " Guardar y activar</button>" +
+          (cfg.source === "local" ? '<button class="btn btn--ghost" id="sbForget" type="button">Quitar configuración</button>' : "") +
+          "</div>" +
+        "</div>" +
+        '<p class="cloud-error" id="sbError" role="alert"></p>' +
+        '<details class="cloud-help"><summary>Cómo activar Google en 3 pasos</summary><ol>' +
+          "<li>Crea un proyecto gratis en supabase.com y ejecuta <code>supabase/schema.sql</code> en el SQL Editor.</li>" +
+          "<li>En Authentication → Providers activa Google con tu Client ID y Secret.</li>" +
+          "<li>En Authentication → URL Configuration añade <code>" + esc(redirect) + "</code> como Redirect URL.</li>" +
+        "</ol></details>" +
+        '<p class="section-note">Sin cuenta, los conectores y los chats siguen funcionando en este navegador.</p>' +
         "</div>";
     }
     var u = cloudState.user;
@@ -304,9 +323,12 @@
       return '<div class="card account-card">' +
         '<div class="card__top"><div class="card__icon">' + ICON.google + "</div>" +
         '<div class="card__grow"><div class="card__title">Cuenta y nube</div>' +
-        '<div class="card__meta">Guarda tus chats y activa conectores</div></div></div>' +
-        '<p class="section-note">Entra con Google para sincronizar conversaciones, artefactos, rutinas y radar. Sin cuenta todo sigue funcionando en local.</p>' +
-        '<div class="card__actions"><button class="btn btn--google" id="googleLogin" type="button">' + ICON.google + " Continuar con Google</button></div>" +
+        '<div class="card__meta">Supabase conectado · ' + (cfg.source === "local" ? "este navegador" : "servidor") + "</div></div></div>" +
+        '<p class="section-note">Entra para sincronizar conversaciones, artefactos, rutinas y radar. Sin cuenta todo sigue funcionando en local.</p>' +
+        '<div class="card__actions"><button class="btn btn--google" id="googleLogin" type="button">' + ICON.google + " Continuar con Google</button>" +
+        (cfg.source === "local" ? '<button class="btn btn--ghost" id="sbForget" type="button">Cambiar configuración</button>' : "") + "</div>" +
+        '<div class="cloud-email"><input class="input" id="emailInput" type="email" placeholder="tu@correo.com" autocomplete="email" /><button class="btn" id="emailLogin" type="button">Enviar enlace</button></div>' +
+        '<p class="section-note">Si Google no está activo en Supabase, entra con un enlace mágico por email. Revisa también la carpeta de spam.</p>' +
         "</div>";
     }
     var meta = u.user_metadata || {};
@@ -1112,7 +1134,7 @@
       var on = !!state.connectors[c.id];
       return '<div class="row"><div class="row__icon">' + ICON[c.icon] + "</div>" +
         '<div class="row__main"><div class="row__title">' + esc(c.name) + '</div><div class="row__sub">' + esc(c.desc) + "</div></div>" +
-        '<label class="switch' + (loggedIn ? "" : " switch--locked") + '" title="' + (loggedIn ? "Conectar / desconectar" : "Inicia sesión con Google para activar") + '"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + (loggedIn ? "" : " disabled") + " /><span></span></label></div>";
+        '<label class="switch" title="Conectar / desconectar"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + " /><span></span></label></div>";
     }).join("") + "</div>";
     html += '<div class="card app-card"><div class="card__top"><div class="card__icon">' + ICON.install + "</div>" +
       '<div class="card__grow"><div class="card__title">Aplicaci\u00f3n y datos</div>' +
@@ -1126,7 +1148,7 @@
       "</div></div>";
     html += '<p class="section-note">' + (loggedIn
       ? "Conectores guardados en tu cuenta. Para leer datos reales de Gmail, Calendar o Drive hay que autorizar los scopes de Google correspondientes y activar sus APIs."
-      : "Inicia sesión con Google para activar y sincronizar conectores y chats. Sin cuenta, giallpro funciona en local.") + "</p></div>";
+      : "Conectores activos en este navegador. Inicia sesión para sincronizarlos entre dispositivos.") + "</p></div>";
     container.innerHTML = html;
     document.querySelectorAll("[data-connector]").forEach(function (cb) {
       cb.addEventListener("change", function () {
@@ -1141,6 +1163,39 @@
     var gl = $("#googleLogin"); if (gl) gl.addEventListener("click", cloudSignIn);
     var sn = $("#syncNow"); if (sn) sn.addEventListener("click", cloudSyncNow);
     var lo = $("#cloudLogout"); if (lo) lo.addEventListener("click", cloudLogout);
+    var sbSave = $("#sbSave");
+    if (sbSave) sbSave.addEventListener("click", async function () {
+      var urlEl = $("#sbUrl"), keyEl = $("#sbKey");
+      sbSave.disabled = true;
+      var res = await cloud.setConfig(urlEl ? urlEl.value : "", keyEl ? keyEl.value : "");
+      sbSave.disabled = false;
+      if (res && res.ready) {
+        toast("Supabase conectado. Ya puedes iniciar sesión.");
+        renderView();
+      } else {
+        var msg = (res && res.error && res.error.message) || "No se pudo conectar. Revisa la URL y la anon key.";
+        var errEl = $("#sbError");
+        if (errEl) errEl.textContent = msg;
+        toast(msg);
+      }
+    });
+    var sbForget = $("#sbForget");
+    if (sbForget) sbForget.addEventListener("click", async function () {
+      await cloud.clearConfig();
+      toast("Configuración de Supabase eliminada de este navegador.");
+      renderView();
+    });
+    var em = $("#emailLogin");
+    if (em) em.addEventListener("click", async function () {
+      var input = $("#emailInput");
+      var email = input ? input.value.trim() : "";
+      if (!email) { toast("Escribe tu correo."); return; }
+      em.disabled = true;
+      var res = await cloud.signInWithEmail(email);
+      em.disabled = false;
+      if (res && res.error) toast(res.error.message || "No se pudo enviar el enlace.");
+      else toast("Enlace enviado. Revisa tu correo y la carpeta de spam.");
+    });
   }
 
   /* ---------- search ---------- */

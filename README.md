@@ -55,6 +55,15 @@
 - **Cuenta con Google + Supabase (opcional)**: chats, artefactos, rutinas, radar y conectores en la nube, con RLS por usuario.
 - **Tres temas**: Noche (dorado), Marfil (claro) y Neón (cian/violeta), con persistencia y sincronización.
 
+## 🌐 Demo pública (GitHub Pages)
+
+<https://lorenzogiamborino-creator.github.io/giallpro/>
+
+- Es la misma app en modo estático: chats, artefactos, rutinas, radar, temas y conectores funcionan en el navegador.
+- El chat usa Pollinations gratis cuando no hay backend (`/api/chat`).
+- La cuenta también funciona aquí: abre **Conectar → Cuenta y nube**, pega la URL y la anon key de tu proyecto Supabase y pulsa **Guardar y activar**. Después entra con Google o con un enlace por email.
+- Para regenerar la carpeta `docs/` después de cambiar `static/`: `python3 scripts/build_pages.py`.
+
 ## 🚀 Desplegar en Vercel (recomendado)
 
 El repo ya incluye lo necesario para Vercel:
@@ -107,7 +116,11 @@ giallpro funciona sin cuenta, pero si activas Supabase podrás **entrar con Goog
 
 > Mientras la app de Google esté en modo *Testing*, añade tu correo en **Test users** para poder entrar.
 
-### 3. Variables de entorno
+### 3. Activar desde la app (recomendado)
+
+Abre **Conectar → Cuenta y nube**, pega la **URL del proyecto** y la **anon public key** y pulsa **Guardar y activar**. Se guardan en `localStorage` y funcionan también en la demo de GitHub Pages, sin tocar código ni reiniciar nada.
+
+Si prefieres configurarlo por entorno:
 
 ```bash
 SUPABASE_URL=https://<TU-REF>.supabase.co
@@ -119,16 +132,20 @@ SUPABASE_ANON_KEY=<anon public key>
 
 > La **anon key** es pública por diseño; la seguridad la aportan las políticas RLS. **Nunca** pongas la `service_role` en el frontend.
 
-### 4. Qué se sincroniza
+### 4. Entrar con email (sin Google)
+
+Si todavía no has activado Google, en **Cuenta y nube** escribe tu correo y pulsa **Enviar enlace**. Supabase envía un enlace mágico; al abrirlo vuelves a giallpro con la sesión iniciada. Revisa spam. Para producción configura SMTP en Supabase → Authentication → Emails.
+
+### 5. Qué se sincroniza
 
 - Conversaciones y mensajes, artefactos, rutinas, radar, conectores y personalidad.
 - Al entrar por primera vez se **fusionan** los datos locales con los de la nube (los chats se deduplican por `id` y se conserva el que más mensajes tiene).
 - `localStorage` sigue siendo la caché offline: si cierras sesión o no hay red, todo sigue funcionando en local.
 - Cada cambio se guarda con *debounce* (~1 s) y puedes forzar **Sincronizar ahora** desde **Conectar → Cuenta y nube**.
 
-### 5. Conectores
+### 6. Conectores
 
-Con la sesión iniciada, los conectores se activan y su estado se guarda en tu cuenta. Para **leer datos reales** de Gmail, Calendar, Drive o Contactos:
+Los conectores se pueden activar **sin cuenta** y se guardan en `localStorage`. Con la sesión iniciada, su estado se sincroniza en tu cuenta. Para **leer datos reales** de Gmail, Calendar, Drive o Contactos:
 
 1. Activa las APIs correspondientes en Google Cloud.
 2. Añade los scopes a `GIALPRO_GOOGLE_SCOPES` (separados por espacios), por ejemplo:
@@ -137,8 +154,9 @@ Con la sesión iniciada, los conectores se activan y su estado se guarda en tu c
 
 ### Solución de problemas
 
-- **“Supabase sin configurar”**: faltan `SUPABASE_URL`/`SUPABASE_ANON_KEY` o no reiniciaste el servidor.
-- **`redirect_uri_mismatch`**: el redirect URI debe ser exactamente `https://<ref>.supabase.co/auth/v1/callback`.
+- **“Supabase sin configurar”**: abre **Conectar → Cuenta y nube**, pega la URL y la anon key, o define `SUPABASE_URL`/`SUPABASE_ANON_KEY` y reinicia el servidor.
+- **“La anon key no pertenece a ese proyecto”**: copia la clave de **Project Settings → API** del mismo proyecto que la URL.
+- **Google no abre o da error**: revisa que el proveedor esté activo en Supabase y que el redirect URI sea exactamente `https://<ref>.supabase.co/auth/v1/callback`. Mientras tanto usa el enlace por email.
 - **“No se pudo cargar la nube”**: no ejecutaste `supabase/schema.sql` o falta la política RLS.
 - **No aparece la cuenta**: activa el proveedor Google en Supabase → Authentication → Providers.
 
