@@ -17,13 +17,28 @@
 
 ## Cómo funciona la IA gratuita
 
-El backend (`app.py`) expone `POST /api/chat` y hace streaming hacia un endpoint compatible con OpenAI. Por defecto usa `https://text.pollinations.ai/openai`, que no requiere API key. Puedes apuntar a cualquier otro proveedor compatible por variables de entorno:
+El backend (`app.py`) expone `POST /api/chat` y hace streaming hacia **cualquier endpoint compatible con OpenAI**. Hay dos formas de configurarlo:
+
+**Opción A — sin clave (por defecto):** `https://text.pollinations.ai/openai`. Es gratis y no pide API key, pero limita a ~1 respuesta cada 45 s por IP.
+
+**Opción B — recomendada (capa gratuita de Google Gemini):**
+
+```bash
+# crea un archivo .env (NO se sube al repo, ya está en .gitignore)
+GIALPRO_LLM_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+GIALPRO_LLM_MODEL=gemini-flash-latest
+GIALPRO_LLM_API_KEY=tu-clave-de-gemini
+```
+
+El backend carga automáticamente `.env` al arrancar. También puedes usar variables de entorno normales. Sirve cualquier proveedor compatible (Groq, OpenRouter, Pollinations con clave, etc.):
 
 ```bash
 export GIALPRO_LLM_URL="https://tu-proveedor/v1/chat/completions"
 export GIALPRO_LLM_MODEL="tu-modelo"
 export GIALPRO_LLM_API_KEY="..."   # opcional
 ```
+
+Nunca subas tu `.env` real ni tu clave al repositorio: usa `.env.example` como plantilla.
 
 ## Ejecutar en local
 

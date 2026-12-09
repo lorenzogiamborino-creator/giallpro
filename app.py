@@ -21,6 +21,21 @@ from fastapi.staticfiles import StaticFiles
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
+
+def _load_dotenv(path: Path) -> None:
+    """Load KEY=VALUE pairs from a local .env file (never committed)."""
+    if not path.exists():
+        return
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv(BASE_DIR / ".env")
+
 # Any OpenAI-compatible endpoint works. Default is free and needs no API key.
 # For production scale, set GIALPRO_LLM_API_KEY (almost every provider has a
 # free tier: Pollinations, Groq, Google Gemini's OpenAI-compat API, OpenRouter...).
