@@ -766,11 +766,19 @@
   async function streamChat(messages, onDelta, options) {
     var body = { messages: messages };
     if (options && options.system) body.system = options.system;
-    var res = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
+    var res;
+    try {
+      res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    } catch (e) {
+      return streamPollinations(messages, onDelta, options);
+    }
+    if (res.status === 404 || res.status === 405 || res.status >= 500) {
+      return streamPollinations(messages, onDelta, options);
+    }
     if (!res.ok || !res.body) throw new Error("No se pudo conectar con la IA.");
     var reader = res.body.getReader();
     var decoder = new TextDecoder();
@@ -791,6 +799,31 @@
         if (obj.error) throw new Error(obj.error);
         if (obj.delta) onDelta(obj.delta);
       }
+    }
+  }
+
+  async function streamPollinations(messages, onDelta, options) {
+    var payload = {
+      model: "openai",
+      messages: (options && options.system
+        ? [{ role: "system", content: options.system }]
+        : []).concat(messages),
+      stream: false
+    };
+    var res = await fetch("https://text.pollinations.ai/openai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("La IA gratuita está ocupada. Inténtalo en unos segundos.");
+    var data = await res.json();
+    var choice = data && data.choices && data.choices[0];
+    var text = choice && choice.message && choice.message.content;
+    if (!text) throw new Error("La IA no devolvió texto. Inténtalo de nuevo.");
+    var tokens = text.match(/\S+\s*/g) || [text];
+    for (var i = 0; i < tokens.length; i++) {
+      onDelta(tokens[i]);
+      await new Promise(function (resolve) { setTimeout(resolve, 12); });
     }
   }
 
