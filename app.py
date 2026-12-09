@@ -43,6 +43,12 @@ LLM_URL = os.getenv("GIALPRO_LLM_URL", "https://text.pollinations.ai/openai")
 LLM_MODEL = os.getenv("GIALPRO_LLM_MODEL", "openai")
 LLM_API_KEY = os.getenv("GIALPRO_LLM_API_KEY", "")
 
+# Supabase: login con Google + sincronización de datos. La anon key es pública
+# por diseño; la protección real la dan las políticas RLS de la tabla.
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
+GOOGLE_SCOPES = os.getenv("GIALPRO_GOOGLE_SCOPES", "").strip()
+
 SYSTEM_PROMPT = (
     "Eres giallpro, el asistente personal con IA de lologiambo. Eres gratuito, "
     "cercano, directo y servicial. Ayudas a organizar la agenda, escribir y "
@@ -75,6 +81,16 @@ async def health() -> dict[str, Any]:
 @app.get("/api/models")
 async def models() -> dict[str, Any]:
     return {"default": LLM_MODEL, "provider": LLM_URL, "has_key": bool(LLM_API_KEY)}
+
+
+@app.get("/api/config")
+async def config() -> dict[str, Any]:
+    return {
+        "supabaseUrl": SUPABASE_URL,
+        "supabaseAnonKey": SUPABASE_ANON_KEY,
+        "googleEnabled": bool(SUPABASE_URL and SUPABASE_ANON_KEY),
+        "googleScopes": GOOGLE_SCOPES,
+    }
 
 
 def _clean_messages(raw: Any) -> list[dict[str, str]]:

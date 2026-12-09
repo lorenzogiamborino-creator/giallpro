@@ -26,6 +26,7 @@
     calendar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="4" y="5" width="16" height="16" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M4 9h16M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     drive: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M9 4h6l5 9-3 5H7l-3-5 5-9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     contacts: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="12" cy="9" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    google: '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 10-2 13.6-5.2l-6.3-5.3C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.2 5.7l6.3 5.3C40.9 35.9 44 30.5 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>',
     download: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M12 4v11m0 0l-4-4m4 4l4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M20 12a8 8 0 10-2.3 5.7M20 5v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -67,6 +68,9 @@
   ];
 
   var state = load();
+  var cloud = window.GiallproCloud || null;
+  var cloudState = { configured: false, ready: false, user: null, status: "local" };
+  var cloudApplying = false;
   var streaming = false;
   var deferredInstall = null;
   var pendingPrefill = "";
@@ -92,9 +96,225 @@
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+    if (cloud && cloudState.user && !cloudApplying) cloud.scheduleSave(state);
   }
   function uid() {
     return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "id" + Date.now() + Math.random().toString(16).slice(2);
+  }
+
+  /* ---------- cloud / auth ---------- */
+  var cloudSyncing = false;
+
+  function cloudConfigured() {
+    return !!(cloud && cloud.isConfigured && cloud.isConfigured());
+  }
+
+  function syncLabel() {
+    if (!cloudState.user) return cloudConfigured() ? "Sin cuenta" : "Solo local";
+    if (cloudState.status === "syncing") return "Sincronizando…";
+    if (cloudState.status === "synced") return "Sincronizado";
+    if (cloudState.status === "error") return "Error de sync";
+    return "Solo local";
+  }
+
+  function updateAccountUI() {
+    var btn = $("#accountBtn");
+    if (!btn) return;
+    var u = cloudState.user;
+    btn.classList.toggle("account--cloud", !!u);
+    if (u) {
+      var meta = u.user_metadata || {};
+      var name = meta.full_name || meta.name || meta.email || u.email || "Cuenta";
+      var avatar = meta.avatar_url || meta.picture || "";
+      btn.innerHTML = (avatar
+        ? '<img class="account__avatar" src="' + esc(avatar) + '" alt="" referrerpolicy="no-referrer" />'
+        : '<span class="account__dot"></span>') +
+        '<span class="account__label">' + esc(name) + "</span>" +
+        '<span class="account__sync account__sync--' + esc(cloudState.status) + '" title="' + esc(syncLabel()) + '"></span>';
+      btn.title = "Cuenta y nube · " + syncLabel();
+    } else {
+      btn.innerHTML = '<span class="account__dot account__dot--off"></span><span class="account__label">Iniciar sesión con Google</span>';
+      btn.title = cloudConfigured() ? "Iniciar sesión con Google" : "Configura Supabase para activar la nube";
+    }
+  }
+
+  function updateCloudStatusText() {
+    var el = $("#cloudStatusText");
+    if (el) el.textContent = syncLabel();
+    var badge = $(".sync-badge");
+    if (badge) {
+      badge.className = "sync-badge sync-badge--" + cloudState.status;
+      badge.textContent = syncLabel();
+    }
+  }
+
+  function cloudSignIn() {
+    if (!cloud) { toast("La nube no está disponible."); return; }
+    if (!cloudConfigured()) {
+      toast("Falta configurar Supabase (SUPABASE_URL + SUPABASE_ANON_KEY).");
+      return;
+    }
+    toast("Abriendo Google…");
+    cloud.signInWithGoogle().then(function (res) {
+      if (res && res.error) toast("No se pudo iniciar sesión con Google.");
+    }).catch(function () { toast("No se pudo iniciar sesión con Google."); });
+  }
+
+  async function cloudSyncNow() {
+    if (!cloud || !cloudState.user) return;
+    try {
+      await cloud.syncNow(state);
+      toast("Datos sincronizados en la nube.");
+    } catch (e) {
+      toast("No se pudo sincronizar. Revisa tu conexión.");
+    }
+  }
+
+  async function cloudLogout() {
+    if (!cloud) return;
+    try { await cloud.signOut(); } catch (e) {}
+  }
+
+  function mergeCloud(remote) {
+    if (!remote || typeof remote !== "object") return;
+    var chatMap = {};
+    (remote.chats || []).forEach(function (c) { if (c && c.id) chatMap[c.id] = c; });
+    (state.chats || []).forEach(function (c) {
+      if (!c || !c.id) return;
+      var r = chatMap[c.id];
+      if (!r) { chatMap[c.id] = c; return; }
+      var lc = (c.messages || []).length;
+      var rc = (r.messages || []).length;
+      if (lc > rc) { chatMap[c.id] = c; return; }
+      if (lc < rc) return;
+      var lt = ((c.messages || [])[lc - 1] || {}).ts || c.createdAt || 0;
+      var rt = ((r.messages || [])[rc - 1] || {}).ts || r.createdAt || 0;
+      if (lt > rt) chatMap[c.id] = c;
+    });
+    state.chats = Object.keys(chatMap).map(function (k) { return chatMap[k]; })
+      .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+
+    ["artifacts", "routines", "radar"].forEach(function (key) {
+      var map = {};
+      (remote[key] || []).forEach(function (x) { if (x && x.id) map[x.id] = x; });
+      (state[key] || []).forEach(function (x) { if (x && x.id && !map[x.id]) map[x.id] = x; });
+      state[key] = Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    });
+
+    state.connectors = Object.assign({}, state.connectors || {}, remote.connectors || {});
+    if (remote.persona) state.persona = remote.persona;
+
+    var known = {};
+    state.chats.forEach(function (c) { known[c.id] = true; });
+    if (!state.activeChatId || !known[state.activeChatId]) {
+      state.activeChatId = state.chats.length ? state.chats[0].id : null;
+    }
+  }
+
+  async function onSignedIn(initial) {
+    if (!cloud || cloudSyncing) return;
+    cloudState.user = cloud.getUser();
+    if (!cloudState.user) return;
+    cloudSyncing = true;
+    cloudState.status = "syncing";
+    updateAccountUI();
+    try {
+      var remote = await cloud.loadState();
+      cloudApplying = true;
+      mergeCloud(remote);
+      cloudApplying = false;
+      save();
+      renderAll();
+      await cloud.syncNow(state);
+      cloudState.status = "synced";
+      updateAccountUI();
+      if (location.search || location.hash) history.replaceState(null, "", location.pathname);
+      toast(initial ? "Sesión iniciada. Tus chats ya están en la nube." : "Datos sincronizados.");
+    } catch (e) {
+      cloudApplying = false;
+      cloudState.status = "error";
+      updateAccountUI();
+      toast("No se pudo cargar la nube. Sigues en local.");
+    } finally {
+      cloudSyncing = false;
+    }
+  }
+
+  function handleCloudEvent(evt) {
+    if (!evt) return;
+    if (evt.type === "unconfigured") {
+      cloudState.configured = false;
+      cloudState.ready = false;
+      updateAccountUI();
+      if (state.view === "connect") renderView();
+    } else if (evt.type === "ready") {
+      cloudState.configured = true;
+      cloudState.ready = true;
+      cloudState.user = evt.user || null;
+      updateAccountUI();
+      if (cloudState.user) onSignedIn(true);
+      if (state.view === "connect") renderView();
+    } else if (evt.type === "signed-in") {
+      cloudState.user = evt.user || (cloud && cloud.getUser());
+      onSignedIn(false);
+    } else if (evt.type === "signed-out") {
+      cloudState.user = null;
+      cloudState.status = "local";
+      updateAccountUI();
+      renderView();
+      toast("Sesión cerrada. Tus datos siguen en este navegador.");
+    } else if (evt.type === "saving") {
+      cloudState.status = "syncing";
+      updateAccountUI();
+      updateCloudStatusText();
+    } else if (evt.type === "saved") {
+      cloudState.status = "synced";
+      updateAccountUI();
+      updateCloudStatusText();
+    } else if (evt.type === "error") {
+      cloudState.status = "error";
+      updateAccountUI();
+      updateCloudStatusText();
+      toast("No se pudo guardar en la nube.");
+    } else if (evt.type === "auth") {
+      cloudState.user = evt.user || null;
+      updateAccountUI();
+    }
+  }
+
+  function accountCardHtml() {
+    if (!cloudConfigured()) {
+      return '<div class="card account-card">' +
+        '<div class="card__top"><div class="card__icon">' + ICON.google + "</div>" +
+        '<div class="card__grow"><div class="card__title">Cuenta y nube</div>' +
+        '<div class="card__meta">Supabase sin configurar</div></div></div>' +
+        '<p class="section-note">Añade <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code> en <code>.env</code> o en Vercel y ejecuta <code>supabase/schema.sql</code>. Después podrás entrar con Google y guardar tus chats.</p>' +
+        "</div>";
+    }
+    var u = cloudState.user;
+    if (!u) {
+      return '<div class="card account-card">' +
+        '<div class="card__top"><div class="card__icon">' + ICON.google + "</div>" +
+        '<div class="card__grow"><div class="card__title">Cuenta y nube</div>' +
+        '<div class="card__meta">Guarda tus chats y activa conectores</div></div></div>' +
+        '<p class="section-note">Entra con Google para sincronizar conversaciones, artefactos, rutinas y radar. Sin cuenta todo sigue funcionando en local.</p>' +
+        '<div class="card__actions"><button class="btn btn--google" id="googleLogin" type="button">' + ICON.google + " Continuar con Google</button></div>" +
+        "</div>";
+    }
+    var meta = u.user_metadata || {};
+    var name = meta.full_name || meta.name || "Tu cuenta";
+    var avatar = meta.avatar_url || meta.picture || "";
+    return '<div class="card account-card">' +
+      '<div class="card__top">' +
+        (avatar ? '<img class="account-card__avatar" src="' + esc(avatar) + '" alt="" referrerpolicy="no-referrer" />' : '<div class="card__icon">' + ICON.user + "</div>") +
+        '<div class="card__grow"><div class="card__title">' + esc(name) + '</div><div class="card__meta">' + esc(u.email || "") + "</div></div>" +
+        '<span class="sync-badge sync-badge--' + esc(cloudState.status) + '">' + esc(syncLabel()) + "</span>" +
+      "</div>" +
+      '<p class="section-note">Tus conversaciones se guardan en Supabase y solo tú puedes leerlas (RLS). <span id="cloudStatusText">' + esc(syncLabel()) + "</span></p>" +
+      '<div class="card__actions"><button class="btn" id="syncNow" type="button">' + ICON.refresh + " Sincronizar ahora</button>" +
+      '<button class="btn btn--ghost" id="cloudLogout" type="button">Cerrar sesión</button></div>' +
+      "</div>";
   }
 
   /* ---------- helpers ---------- */
@@ -251,6 +471,8 @@
   function handleShortcutParams() {
     try {
       var params = new URLSearchParams(location.search);
+      // No limpiar la URL mientras Supabase procesa el callback de Google.
+      if (params.get("code") || params.get("error") || /access_token|refresh_token|error_description/.test(location.hash)) return;
       var persona = params.get("persona");
       if (persona && personaById(persona)) { state.persona = persona; save(); renderPersonaOptions(); }
       var view = params.get("view");
@@ -801,13 +1023,15 @@
 
   /* ---------- connect ---------- */
   function renderConnect(container) {
+    var loggedIn = !!cloudState.user;
     var html = '<div class="panel"><div class="panel__head"><h2>Conectar</h2>' +
       "<p>Activa los conectores de tus apps favoritas para que giallpro pueda ayudarte con ellas.</p></div>";
+    html += accountCardHtml();
     html += '<div class="list-grid">' + CONNECTORS.map(function (c) {
       var on = !!state.connectors[c.id];
       return '<div class="row"><div class="row__icon">' + ICON[c.icon] + "</div>" +
         '<div class="row__main"><div class="row__title">' + esc(c.name) + '</div><div class="row__sub">' + esc(c.desc) + "</div></div>" +
-        '<label class="switch" title="Conectar / desconectar"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + " /><span></span></label></div>";
+        '<label class="switch' + (loggedIn ? "" : " switch--locked") + '" title="' + (loggedIn ? "Conectar / desconectar" : "Inicia sesión con Google para activar") + '"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + (loggedIn ? "" : " disabled") + " /><span></span></label></div>";
     }).join("") + "</div>";
     html += '<div class="card app-card"><div class="card__top"><div class="card__icon">' + ICON.install + "</div>" +
       '<div class="card__grow"><div class="card__title">Aplicaci\u00f3n y datos</div>' +
@@ -819,7 +1043,9 @@
         '<button class="btn" id="exportDataBtn" type="button">' + ICON.download + " Exportar datos</button>" +
         '<button class="btn btn--ghost btn--danger" id="clearDataBtn" type="button">' + ICON.trash + " Borrar datos</button>" +
       "</div></div>";
-    html += '<p class="section-note">Versi\u00f3n libre gratuita: aqu\u00ed se guarda el estado de cada conector en tu navegador. Para sincronizaci\u00f3n real (WhatsApp, Gmail, Calendar, Drive) hacen falta credenciales OAuth en el servidor \u2014 los conectores est\u00e1n preparados para conectarse a un backend propio.</p></div>';
+    html += '<p class="section-note">' + (loggedIn
+      ? "Conectores guardados en tu cuenta. Para leer datos reales de Gmail, Calendar o Drive hay que autorizar los scopes de Google correspondientes y activar sus APIs."
+      : "Inicia sesión con Google para activar y sincronizar conectores y chats. Sin cuenta, giallpro funciona en local.") + "</p></div>";
     container.innerHTML = html;
     document.querySelectorAll("[data-connector]").forEach(function (cb) {
       cb.addEventListener("change", function () {
@@ -831,6 +1057,9 @@
     var install = $("#installBtn"); if (install) install.addEventListener("click", installApp);
     var exp = $("#exportDataBtn"); if (exp) exp.addEventListener("click", exportData);
     var clr = $("#clearDataBtn"); if (clr) clr.addEventListener("click", clearData);
+    var gl = $("#googleLogin"); if (gl) gl.addEventListener("click", cloudSignIn);
+    var sn = $("#syncNow"); if (sn) sn.addEventListener("click", cloudSyncNow);
+    var lo = $("#cloudLogout"); if (lo) lo.addEventListener("click", cloudLogout);
   }
 
   /* ---------- search ---------- */
@@ -912,7 +1141,8 @@
     $("#menuBtn").addEventListener("click", openSidebar);
     $("#scrim").addEventListener("click", closeSidebar);
     $("#accountBtn").addEventListener("click", function () {
-      toast("giallpro es gratis y no necesita cuenta. Tus datos viven en este navegador.");
+      if (cloudState.user) { setView("connect"); return; }
+      cloudSignIn();
     });
     renderPersonaOptions();
     var personaSel = $("#personaSel");
@@ -959,6 +1189,17 @@
       });
       e.target.value = "";
     });
+    updateAccountUI();
+    if (cloud) {
+      cloud.on(handleCloudEvent);
+      cloud.init().then(function (res) {
+        cloudState.configured = cloudConfigured();
+        cloudState.ready = !!(res && res.ready);
+        cloudState.user = res && res.user ? res.user : null;
+        updateAccountUI();
+        if (state.view === "connect") renderView();
+      }).catch(function () {});
+    }
     renderAll();
     handleShortcutParams();
     setTimeout(runDueRoutines, 1200);

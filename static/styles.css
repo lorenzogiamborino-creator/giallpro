@@ -774,3 +774,25 @@ mark { background: rgba(247, 206, 91, 0.28); color: #fde9a9; border-radius: 4px;
 }
 .quick-link svg { opacity: 0.8; }
 .quick-link:hover { color: var(--text); border-color: rgba(247, 206, 91, 0.4); background: rgba(255, 255, 255, 0.03); transform: translateY(-1px); }
+
+/* ---- Supabase account / cloud ---- */
+.account--cloud .account__dot { background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14); }
+.account__avatar { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+.account__sync { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; background: rgba(255, 255, 255, 0.22); }
+.account__sync--synced { background: #34d399; }
+.account__sync--syncing { background: #f7ce5b; animation: cloudPulse 1.1s infinite; }
+.account__sync--error { background: #f87171; }
+.account-card { margin-bottom: 16px; }
+.account-card__avatar { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; }
+.btn--google { background: #fff; color: #1f1f1f; border-color: #fff; font-weight: 600; }
+.btn--google:hover { background: #f1f1f1; border-color: #f1f1f1; color: #000; }
+.btn--google svg { flex: 0 0 auto; }
+.sync-badge { margin-left: auto; font-size: 11px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.sync-badge--synced { color: #8ef0c0; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+.sync-badge--syncing { color: #f7ce5b; border-color: rgba(247, 206, 91, 0.35); background: rgba(247, 206, 91, 0.08); }
+.sync-badge--error { color: #ff9b9b; border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+.switch--locked { opacity: 0.45; cursor: not-allowed; }
+.account-card .section-note code { color: #f7ce5b; }
+@keyframes cloudPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.account__dot--off { background: #6b7280; box-shadow: none; }

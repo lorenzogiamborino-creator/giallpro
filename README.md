@@ -7,7 +7,7 @@
 **by lologiambo** · Tu asistente personal con IA, gratis para todos.
 
 [![Abrir la app](https://img.shields.io/badge/%E2%96%B6%20Abrir%20la%20app-work--1-f7ce5b?style=for-the-badge&labelColor=0b0c0f)](https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Florenzogiamborino-creator%2Fgiallpro&project-name=giallpro&repository-name=giallpro&env=GIALPRO_LLM_URL,GIALPRO_LLM_MODEL,GIALPRO_LLM_API_KEY&envDescription=Opcional:%20endpoint%20OpenAI-compatible,%20modelo%20y%20API%20key%20gratuita%20(p.%20ej.%20Gemini).%20Sin%20variables%20usa%20Pollinations.)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Florenzogiamborino-creator%2Fgiallpro&project-name=giallpro&repository-name=giallpro&env=GIALPRO_LLM_URL,GIALPRO_LLM_MODEL,GIALPRO_LLM_API_KEY,SUPABASE_URL,SUPABASE_ANON_KEY&envDescription=Opcional:%20endpoint%20OpenAI-compatible,%20modelo%20y%20API%20key%20gratuita%20(p.%20ej.%20Gemini).%20Sin%20variables%20usa%20Pollinations.)
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -52,6 +52,7 @@
 - **Enlaces directos**: `?new=1`, `?view=search&q=coach`, `?persona=code`.
 - **Animaciones y microinteracciones** con respeto a `prefers-reduced-motion`.
 - **100% gratis y sin registro**. Tus datos viven en tu navegador.
+- **Cuenta con Google + Supabase (opcional)**: chats, artefactos, rutinas, radar y conectores en la nube, con RLS por usuario.
 
 ## 🚀 Desplegar en Vercel (recomendado)
 
@@ -82,6 +83,64 @@ vercel link          # conecta el repo
 vercel env add GIALPRO_LLM_API_KEY
 vercel --prod
 ```
+
+## 🔐 Cuenta con Google + Supabase (opcional)
+
+giallpro funciona sin cuenta, pero si activas Supabase podrás **entrar con Google** y **guardar chats, artefactos, rutinas, radar y conectores en la nube**, sincronizados entre dispositivos.
+
+### 1. Crear el proyecto y la tabla
+
+1. Crea un proyecto gratis en <https://supabase.com>.
+2. Abre **SQL Editor → New query**, pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**.
+   Crea `giallpro_state` con **RLS**: cada usuario solo puede leer y escribir su propia fila.
+
+### 2. Activar Google
+
+1. En **Google Cloud Console** crea un **OAuth client** de tipo *Web application*:
+   - *Authorized JavaScript origins*: `http://localhost:12000`, `https://giallpro.vercel.app` (y tu dominio real).
+   - *Authorized redirect URI*: `https://<TU-REF>.supabase.co/auth/v1/callback`.
+2. En Supabase → **Authentication → Providers → Google**: activa el proveedor y pega el Client ID y el Client Secret.
+3. En Supabase → **Authentication → URL Configuration**:
+   - **Site URL**: `https://giallpro.vercel.app`
+   - **Redirect URLs**: `http://localhost:12000/**` y `https://giallpro.vercel.app/**`.
+
+> Mientras la app de Google esté en modo *Testing*, añade tu correo en **Test users** para poder entrar.
+
+### 3. Variables de entorno
+
+```bash
+SUPABASE_URL=https://<TU-REF>.supabase.co
+SUPABASE_ANON_KEY=<anon public key>
+```
+
+- En local: añádelas a `.env` y reinicia `python3 app.py`.
+- En Vercel: **Project → Settings → Environment Variables** y vuelve a desplegar.
+
+> La **anon key** es pública por diseño; la seguridad la aportan las políticas RLS. **Nunca** pongas la `service_role` en el frontend.
+
+### 4. Qué se sincroniza
+
+- Conversaciones y mensajes, artefactos, rutinas, radar, conectores y personalidad.
+- Al entrar por primera vez se **fusionan** los datos locales con los de la nube (los chats se deduplican por `id` y se conserva el que más mensajes tiene).
+- `localStorage` sigue siendo la caché offline: si cierras sesión o no hay red, todo sigue funcionando en local.
+- Cada cambio se guarda con *debounce* (~1 s) y puedes forzar **Sincronizar ahora** desde **Conectar → Cuenta y nube**.
+
+### 5. Conectores
+
+Con la sesión iniciada, los conectores se activan y su estado se guarda en tu cuenta. Para **leer datos reales** de Gmail, Calendar, Drive o Contactos:
+
+1. Activa las APIs correspondientes en Google Cloud.
+2. Añade los scopes a `GIALPRO_GOOGLE_SCOPES` (separados por espacios), por ejemplo:
+   `https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly`
+3. Tras el login, `GiallproCloud.getProviderToken()` devuelve el token de Google para llamar a esas APIs (mejor desde tu backend).
+
+### Solución de problemas
+
+- **“Supabase sin configurar”**: faltan `SUPABASE_URL`/`SUPABASE_ANON_KEY` o no reiniciaste el servidor.
+- **`redirect_uri_mismatch`**: el redirect URI debe ser exactamente `https://<ref>.supabase.co/auth/v1/callback`.
+- **“No se pudo cargar la nube”**: no ejecutaste `supabase/schema.sql` o falta la política RLS.
+- **No aparece la cuenta**: activa el proveedor Google en Supabase → Authentication → Providers.
+
 
 ## 💻 Ejecutar en local
 
@@ -123,7 +182,8 @@ El frontend habla con `POST /api/chat` (`messages` + `system` opcional). El back
 
 ## 🔐 Privacidad y seguridad
 
-- Conversaciones, artefactos y rutinas se guardan **solo en `localStorage`**.
+- Conversaciones, artefactos y rutinas se guardan **solo en `localStorage`** mientras no inicies sesión.
+- Si entras con Google, se sincronizan en **tu proyecto de Supabase** con RLS: solo tu usuario puede leerlos.
 - `.env` y `.env.example` están preparados para no filtrar claves; `.env` está en `.gitignore`.
 - La API key se usa **solo en el servidor/Edge**; nunca llega al navegador.
 - Los conectores son un panel de estado: para sincronización real hacen falta credenciales OAuth en tu backend.
