@@ -952,3 +952,9 @@ html[data-theme="neon"] .switch input:checked + span { background: linear-gradie
 .cloud-help code { color: var(--accent); font-size: 12px; word-break: break-all; }
 @media (max-width: 640px) { .cloud-email { flex-direction: column; } }
 .cloud-error { color: var(--danger); font-size: 12.5px; margin: 6px 0 0; min-height: 1em; line-height: 1.45; }
+.connector-test { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
+.connector-test .section-note { margin: 0; }
+#connectorResults { display: grid; gap: 6px; margin-bottom: 14px; }
+.connector-result { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.connector-result--ok { color: var(--text); }
+.connector-result--err { color: var(--danger); }

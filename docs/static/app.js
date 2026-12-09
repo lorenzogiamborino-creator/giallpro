@@ -52,6 +52,28 @@
     { id: "contacts", name: "Contactos", desc: "Encuentra y organiza la información de tus contactos.", icon: "contacts" }
   ];
 
+  var GOOGLE_TESTS = {
+    gmail: {
+      url: "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+      label: function (d) { return (d.emailAddress || "Gmail") + " · " + (d.messagesTotal || 0) + " mensajes"; }
+    },
+    calendar: {
+      url: "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=3&singleEvents=true&orderBy=startTime&timeMin=" + encodeURIComponent(new Date().toISOString()),
+      label: function (d) { return ((d.items || []).length) + " próximos eventos"; }
+    },
+    drive: {
+      url: "https://www.googleapis.com/drive/v3/files?pageSize=3&orderBy=modifiedTime%20desc&fields=files(id,name,mimeType,modifiedTime)",
+      label: function (d) {
+        var names = (d.files || []).map(function (f) { return f.name; });
+        return names.length ? names.join(", ") : "sin archivos recientes";
+      }
+    },
+    contacts: {
+      url: "https://people.googleapis.com/v1/people/me/connections?pageSize=3&personFields=names,emailAddresses",
+      label: function (d) { return ((d.connections || []).length) + " contactos"; }
+    }
+  };
+
   var CHIPS = [
     { text: "Organiza mi día", sub: "Agenda, recordatorios y prioridades", prompt: "Ayúdame a organizar mi día. Pregúntame lo necesario y propón un plan con prioridades y recordatorios." },
     { text: "Resume un texto", sub: "Pega o adjunta el contenido", prompt: "Resume de forma clara el siguiente texto en 5 puntos clave:\n\n" },
@@ -177,6 +199,41 @@
     } catch (e) {
       toast("No se pudo sincronizar. Revisa tu conexión.");
     }
+  }
+
+  async function testConnectors() {
+    if (!cloudState.user || !cloud) {
+      toast("Inicia sesión con Google para probar los conectores.");
+      return;
+    }
+    var enabled = CONNECTORS.filter(function (c) {
+      return state.connectors[c.id] && GOOGLE_TESTS[c.id];
+    });
+    if (!enabled.length) {
+      toast("Activa al menos un conector de Google (Gmail, Calendar, Drive o Contactos).");
+      return;
+    }
+    var token = "";
+    try { token = await cloud.getProviderToken(); } catch (e) {}
+    if (!token) {
+      toast("Vuelve a iniciar sesión con Google para obtener el token de acceso.");
+      return;
+    }
+    var box = $("#connectorResults");
+    if (box) box.innerHTML = '<div class="connector-result">Probando ' + enabled.length + " conectores…</div>";
+    var rows = [];
+    for (var i = 0; i < enabled.length; i++) {
+      var c = enabled[i], test = GOOGLE_TESTS[c.id];
+      try {
+        var res = await fetch(test.url, { headers: { Authorization: "Bearer " + token } });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var data = await res.json();
+        rows.push('<div class="connector-result connector-result--ok">' + ICON.check + " <strong>" + esc(c.name) + ":</strong> " + esc(test.label(data)) + "</div>");
+      } catch (e) {
+        rows.push('<div class="connector-result connector-result--err"><strong>' + esc(c.name) + ":</strong> " + esc(e.message || "error") + ". Revisa los scopes y la API en Google Cloud.</div>");
+      }
+    }
+    if (box) box.innerHTML = rows.join("");
   }
 
   async function cloudLogout() {
@@ -1136,6 +1193,8 @@
         '<div class="row__main"><div class="row__title">' + esc(c.name) + '</div><div class="row__sub">' + esc(c.desc) + "</div></div>" +
         '<label class="switch" title="Conectar / desconectar"><input type="checkbox" data-connector="' + c.id + '"' + (on ? " checked" : "") + " /><span></span></label></div>";
     }).join("") + "</div>";
+    html += '<div class="connector-test"><button class="btn" id="testConnectors" type="button">' + ICON.refresh + " Probar conexiones</button>" +
+      '<span class="section-note">Consulta tus datos reales con el token de Google.</span></div><div id="connectorResults"></div>';
     html += '<div class="card app-card"><div class="card__top"><div class="card__icon">' + ICON.install + "</div>" +
       '<div class="card__grow"><div class="card__title">Aplicaci\u00f3n y datos</div>' +
       '<div class="card__meta">Instala giallpro, descarga el logo o ll\u00e9vate tus datos</div></div></div>' +
@@ -1163,6 +1222,7 @@
     var gl = $("#googleLogin"); if (gl) gl.addEventListener("click", cloudSignIn);
     var sn = $("#syncNow"); if (sn) sn.addEventListener("click", cloudSyncNow);
     var lo = $("#cloudLogout"); if (lo) lo.addEventListener("click", cloudLogout);
+    var tc = $("#testConnectors"); if (tc) tc.addEventListener("click", testConnectors);
     var sbSave = $("#sbSave");
     if (sbSave) sbSave.addEventListener("click", async function () {
       var urlEl = $("#sbUrl"), keyEl = $("#sbKey");

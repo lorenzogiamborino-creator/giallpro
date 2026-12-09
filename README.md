@@ -145,7 +145,7 @@ Si todavía no has activado Google, en **Cuenta y nube** escribe tu correo y pul
 
 ### 6. Conectores
 
-Los conectores se pueden activar **sin cuenta** y se guardan en `localStorage`. Con la sesión iniciada, su estado se sincroniza en tu cuenta. Para **leer datos reales** de Gmail, Calendar, Drive o Contactos:
+Los conectores se pueden activar **sin cuenta** y se guardan en `localStorage`. Con la sesión iniciada, su estado se sincroniza en tu cuenta. El botón **Probar conexiones** consulta tus datos reales de Gmail, Calendar, Drive y Contactos usando el token de Google. Para **leer datos reales** de Gmail, Calendar, Drive o Contactos:
 
 1. Activa las APIs correspondientes en Google Cloud.
 2. Añade los scopes a `GIALPRO_GOOGLE_SCOPES` (separados por espacios), por ejemplo:
