@@ -6,7 +6,7 @@
     <title>giallpro — tu asistente personal con IA</title>
     <meta name="description" content="giallpro by lologiambo: asistente personal con IA gratuito para todos. Chatea, organiza, crea y automatiza tu día." />
     <meta name="theme-color" content="#0b0c0f" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="application-name" content="giallpro" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,6 +16,13 @@
     <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+
+    <script>
+      try {
+        var savedTheme = JSON.parse(localStorage.getItem("giallpro.state.v1") || "{}").theme;
+        if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+      } catch (e) {}
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -38,6 +45,7 @@
         <div class="history" id="history" aria-label="Conversaciones recientes"></div>
 
         <div class="sidebar__foot">
+          <div class="theme-picker" id="themePicker" role="group" aria-label="Tema"></div>
           <span class="badge" title="Funciona con IA gratuita y sin registro">100% gratis</span>
           <button class="account" id="accountBtn" type="button">
             <span class="account__dot"></span>

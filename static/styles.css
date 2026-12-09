@@ -796,3 +796,146 @@ mark { background: rgba(247, 206, 91, 0.28); color: #fde9a9; border-radius: 4px;
 @keyframes cloudPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
 .account__dot--off { background: #6b7280; box-shadow: none; }
+
+/* ---------- Themes: picker + variants ---------- */
+.theme-picker { display: flex; gap: 6px; }
+.theme-picker__btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 6px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.theme-picker__btn:hover { color: var(--text); border-color: var(--accent); }
+.theme-picker__btn.is-active { color: var(--text); border-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.theme-picker__swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); }
+.theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  border: 1px solid var(--border);
+  background: var(--elev-2);
+  color: var(--text);
+  padding: 10px;
+  border-radius: 11px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.theme-option:hover { transform: translateY(-1px); border-color: var(--accent); }
+.theme-option.is-active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.theme-option__swatch { width: 100%; height: 26px; border-radius: 7px; border: 1px solid rgba(0, 0, 0, 0.2); }
+.theme-option__name { font-size: 13px; font-weight: 600; }
+.theme-option__desc { font-size: 11px; color: var(--faint); }
+@media (max-width: 640px) { .theme-options { grid-template-columns: 1fr; } }
+
+/* Marfil: claro y cálido */
+html[data-theme="marfil"] {
+  --bg: #f6f1e7;
+  --sidebar: #efe8da;
+  --elev: #fffdf7;
+  --elev-2: #f6efe2;
+  --card: #fffdf7;
+  --border: #ded4c2;
+  --border-soft: #e7dfd0;
+  --text: #241e15;
+  --muted: #6d6455;
+  --faint: #8f8574;
+  --accent: #b07812;
+  --accent-strong: #8a5a06;
+  --accent-ink: #fff8e6;
+  --shadow: 0 18px 50px -24px rgba(70, 50, 10, 0.25);
+}
+html[data-theme="marfil"] body { background: var(--bg); }
+html[data-theme="marfil"] .main { background: radial-gradient(120% 80% at 80% -10%, rgba(176, 120, 18, 0.06), transparent 60%), var(--bg); }
+html[data-theme="marfil"] .main::before { opacity: 0.45; }
+html[data-theme="marfil"] .topbar { background: rgba(246, 241, 231, 0.72); backdrop-filter: blur(8px); }
+html[data-theme="marfil"] .sidebar { background: var(--sidebar); }
+html[data-theme="marfil"] .brand__name { background: linear-gradient(120deg, #7a4e05, #b07812 60%, #d39a2a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-theme="marfil"] ::selection { background: rgba(176, 120, 18, 0.22); }
+html[data-theme="marfil"] .nav__item:hover { background: rgba(0, 0, 0, 0.045); }
+html[data-theme="marfil"] .nav__item.is-active { background: rgba(176, 120, 18, 0.12); color: #6b4300; }
+html[data-theme="marfil"] .chat-link:hover { background: rgba(0, 0, 0, 0.04); }
+html[data-theme="marfil"] .icon-btn:hover { background: rgba(0, 0, 0, 0.05); }
+html[data-theme="marfil"] .account:hover { border-color: #cbbfa9; }
+html[data-theme="marfil"] .msg--user .msg__content { color: #2a2110; }
+html[data-theme="marfil"] .msg--assistant .msg__avatar { background: linear-gradient(135deg, #f0c75e, #b07812); color: #241e15; }
+html[data-theme="marfil"] .md code { background: #efe6d4; color: #5a3c00; }
+html[data-theme="marfil"] .md pre,
+html[data-theme="marfil"] .codeblock { background: #f4edde; border-color: #e0d5be; }
+html[data-theme="marfil"] .codeblock__bar { background: rgba(0, 0, 0, 0.035); }
+html[data-theme="marfil"] .codeblock__copy:hover { border-color: #c9b995; background: rgba(0, 0, 0, 0.04); }
+html[data-theme="marfil"] .mini-btn { background: #fffdf7; }
+html[data-theme="marfil"] .mini-btn:hover { background: #f2eadb; }
+html[data-theme="marfil"] .chip:hover,
+html[data-theme="marfil"] .composer:focus-within { border-color: rgba(176, 120, 18, 0.45); }
+html[data-theme="marfil"] .composer { background: #fffdf7; }
+html[data-theme="marfil"] .composer__send { background: linear-gradient(135deg, #d8a53a, #b07812); color: #241e15; }
+html[data-theme="marfil"] .composer__send:hover { background: #c08a1c; }
+html[data-theme="marfil"] .pill { background: #fffdf7; }
+html[data-theme="marfil"] .toast { background: #241e15; color: #fff8e6; }
+html[data-theme="marfil"] .empty__logo { box-shadow: 0 18px 50px -24px rgba(70, 50, 10, 0.3); }
+html[data-theme="marfil"] .md blockquote { color: #6d6455; }
+
+/* Neón: oscuro con cian y violeta */
+html[data-theme="neon"] {
+  --bg: #070813;
+  --sidebar: #05060d;
+  --elev: #101224;
+  --elev-2: #151833;
+  --card: #101224;
+  --border: #252c52;
+  --border-soft: #181e3a;
+  --text: #eaefff;
+  --muted: #9aa4c9;
+  --faint: #727ca6;
+  --accent: #5ef2ff;
+  --accent-strong: #b06bff;
+  --accent-ink: #04121a;
+  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.85);
+}
+html[data-theme="neon"] body { background: var(--bg); }
+html[data-theme="neon"] .main { background: radial-gradient(120% 80% at 80% -10%, rgba(94, 242, 255, 0.07), transparent 60%), var(--bg); }
+html[data-theme="neon"] .main::before { background: radial-gradient(55% 45% at 18% 0%, rgba(94, 242, 255, 0.10), transparent 60%), radial-gradient(45% 40% at 100% 85%, rgba(176, 107, 255, 0.10), transparent 60%); }
+html[data-theme="neon"] .brand__name { background: linear-gradient(120deg, #5ef2ff, #b06bff 60%, #ff6bd6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-theme="neon"] ::selection { background: rgba(94, 242, 255, 0.25); }
+html[data-theme="neon"] .nav__item:hover { background: rgba(94, 242, 255, 0.07); }
+html[data-theme="neon"] .nav__item.is-active { background: rgba(94, 242, 255, 0.10); color: #dffbff; }
+html[data-theme="neon"] .icon-btn:hover { background: rgba(94, 242, 255, 0.08); }
+html[data-theme="neon"] .chat-link:hover { background: rgba(94, 242, 255, 0.06); }
+html[data-theme="neon"] .msg--assistant .msg__avatar { background: linear-gradient(135deg, #5ef2ff, #b06bff); color: #04121a; }
+html[data-theme="neon"] .msg--user .msg__content { color: #eaefff; }
+html[data-theme="neon"] .md code { background: #141a33; color: #9ff8ff; }
+html[data-theme="neon"] .md pre,
+html[data-theme="neon"] .codeblock { background: #090b1a; border-color: #232a52; }
+html[data-theme="neon"] .chip:hover,
+html[data-theme="neon"] .composer:focus-within { border-color: rgba(94, 242, 255, 0.45); }
+html[data-theme="neon"] .composer__send { background: linear-gradient(135deg, #5ef2ff, #b06bff); color: #04121a; }
+html[data-theme="neon"] .composer__send:hover { background: linear-gradient(135deg, #7af6ff, #c08bff); }
+html[data-theme="neon"] .empty h1 em { color: #5ef2ff; }
+html[data-theme="neon"] .badge { color: #c9f9ff; background: rgba(94, 242, 255, 0.10); border-color: rgba(94, 242, 255, 0.28); }
+html[data-theme="neon"] .theme-picker__btn.is-active { background: rgba(94, 242, 255, 0.10); }
+
+/* Theme fine-tuning */
+.account__dot--off { background: #6b7280 !important; box-shadow: none !important; }
+html[data-theme="marfil"] .badge { color: #6b4300; background: rgba(176, 120, 18, 0.12); border-color: rgba(176, 120, 18, 0.30); }
+html[data-theme="marfil"] .account-card .section-note code { color: #8a5a06; }
+html[data-theme="marfil"] .switch span { background: #d8cfbd; }
+html[data-theme="marfil"] .switch span::before { background: #fffdf7; }
+html[data-theme="marfil"] .switch input:checked + span { background: var(--accent); }
+html[data-theme="marfil"] ::-webkit-scrollbar-thumb { background: #cfc3ac; }
+html[data-theme="marfil"] * { scrollbar-color: #cfc3ac transparent; }
+html[data-theme="neon"] .switch span { background: #232a52; }
+html[data-theme="neon"] .switch input:checked + span { background: linear-gradient(135deg, #5ef2ff, #b06bff); }
+.history { overflow-x: hidden; }

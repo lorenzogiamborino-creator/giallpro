@@ -67,6 +67,12 @@
     { id: "study", name: "Estudio", icon: "📚", prompt: "Act\u00faa como profesor paciente. Explica paso a paso con ejemplos, comprueba la comprensi\u00f3n y resume al final." }
   ];
 
+  var THEMES = [
+    { id: "noche", name: "Noche", desc: "Oscuro y dorado", swatch: "linear-gradient(135deg,#f7ce5b,#0b0c0f)", bg: "#0b0c0f" },
+    { id: "marfil", name: "Marfil", desc: "Claro y c\u00e1lido", swatch: "linear-gradient(135deg,#b07812,#f6f1e7)", bg: "#f6f1e7" },
+    { id: "neon", name: "Ne\u00f3n", desc: "Cian y violeta", swatch: "linear-gradient(135deg,#5ef2ff,#b06bff)", bg: "#070813" }
+  ];
+
   var state = load();
   var cloud = window.GiallproCloud || null;
   var cloudState = { configured: false, ready: false, user: null, status: "local" };
@@ -79,7 +85,7 @@
   function blankState() {
     return {
       chats: [], activeChatId: null, artifacts: [], routines: [], radar: [],
-      connectors: {}, view: "chat", searchQuery: "", radarTopic: "", persona: "general"
+      connectors: {}, view: "chat", searchQuery: "", radarTopic: "", persona: "general", theme: "noche"
     };
   }
   function load() {
@@ -204,6 +210,7 @@
 
     state.connectors = Object.assign({}, state.connectors || {}, remote.connectors || {});
     if (remote.persona) state.persona = remote.persona;
+    if (remote.theme && THEMES.some(function (t) { return t.id === remote.theme; })) state.theme = remote.theme;
 
     var known = {};
     state.chats.forEach(function (c) { known[c.id] = true; });
@@ -315,6 +322,17 @@
       '<div class="card__actions"><button class="btn" id="syncNow" type="button">' + ICON.refresh + " Sincronizar ahora</button>" +
       '<button class="btn btn--ghost" id="cloudLogout" type="button">Cerrar sesión</button></div>' +
       "</div>";
+  }
+
+  function appearanceCardHtml() {
+    return '<div class="card appearance-card"><div class="card__top"><div class="card__icon">' + ICON.spark + "</div>" +
+      '<div class="card__grow"><div class="card__title">Apariencia</div><div class="card__meta">Elige el estilo visual de giallpro</div></div></div>' +
+      '<div class="theme-options">' + THEMES.map(function (t) {
+        return '<button class="theme-option' + (t.id === state.theme ? " is-active" : "") + '" data-theme-set="' + t.id + '" type="button">' +
+          '<span class="theme-option__swatch" style="background:' + t.swatch + '"></span>' +
+          '<span class="theme-option__name">' + esc(t.name) + "</span>" +
+          '<span class="theme-option__desc">' + esc(t.desc) + "</span></button>";
+      }).join("") + "</div></div>";
   }
 
   /* ---------- helpers ---------- */
@@ -450,6 +468,35 @@
     }).join("");
     sel.value = state.persona;
   }
+  function themeById(id) {
+    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
+    return THEMES[0];
+  }
+  function applyTheme() {
+    var t = themeById(state.theme);
+    document.documentElement.setAttribute("data-theme", t.id);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t.bg);
+    var scheme = document.querySelector('meta[name="color-scheme"]');
+    if (scheme) scheme.setAttribute("content", t.id === "marfil" ? "light" : "dark");
+  }
+  function renderThemePicker() {
+    var host = $("#themePicker");
+    if (!host) return;
+    host.innerHTML = THEMES.map(function (t) {
+      return '<button class="theme-picker__btn' + (t.id === state.theme ? " is-active" : "") + '" data-theme-set="' + t.id + '" type="button" title="' + esc(t.desc) + '">' +
+        '<span class="theme-picker__swatch" style="background:' + t.swatch + '"></span>' + esc(t.name) + "</button>";
+    }).join("");
+  }
+  function setTheme(id) {
+    var t = themeById(id);
+    state.theme = t.id;
+    save();
+    applyTheme();
+    renderThemePicker();
+    if (state.view === "connect") renderView();
+    toast("Tema: " + t.name);
+  }
   function bindScrollDown() {
     var sc = $("#chatScroll"), btn = $("#scrollDownBtn");
     if (!sc || !btn) return;
@@ -563,7 +610,7 @@
     if (state.activeChatId === id) state.activeChatId = null;
     save(); renderAll();
   }
-  function renderAll() { renderNav(); renderHistory(); renderView(); updateTitle(); }
+  function renderAll() { renderThemePicker(); renderNav(); renderHistory(); renderView(); updateTitle(); }
   function updateTitle() {
     var titles = { chat: "Chat", search: "Buscar", artifacts: "Artefactos", routines: "Rutinas", radar: "Radar", connect: "Conectar" };
     $("#viewTitle").textContent = titles[state.view] || "Chat";
@@ -1027,6 +1074,7 @@
     var html = '<div class="panel"><div class="panel__head"><h2>Conectar</h2>' +
       "<p>Activa los conectores de tus apps favoritas para que giallpro pueda ayudarte con ellas.</p></div>";
     html += accountCardHtml();
+    html += appearanceCardHtml();
     html += '<div class="list-grid">' + CONNECTORS.map(function (c) {
       var on = !!state.connectors[c.id];
       return '<div class="row"><div class="row__icon">' + ICON[c.icon] + "</div>" +
@@ -1129,6 +1177,8 @@
     if (delBtn) { e.stopPropagation(); deleteChat(delBtn.getAttribute("data-del-chat")); return; }
     var navBtn = e.target.closest("[data-nav]");
     if (navBtn) { setView(navBtn.getAttribute("data-nav")); return; }
+    var themeBtn = e.target.closest("[data-theme-set]");
+    if (themeBtn) { setTheme(themeBtn.getAttribute("data-theme-set")); return; }
     var openBtn = e.target.closest("[data-open-chat]");
     if (openBtn) { openChat(openBtn.getAttribute("data-open-chat")); return; }
     var chip = e.target.closest("[data-chip]");
@@ -1136,6 +1186,7 @@
   });
 
   function init() {
+    applyTheme();
     $("#brandHome").addEventListener("click", function (e) { e.preventDefault(); newChat(); });
     $("#newTop").addEventListener("click", newChat);
     $("#menuBtn").addEventListener("click", openSidebar);

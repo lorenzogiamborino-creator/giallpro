@@ -53,6 +53,7 @@
 - **Animaciones y microinteracciones** con respeto a `prefers-reduced-motion`.
 - **100% gratis y sin registro**. Tus datos viven en tu navegador.
 - **Cuenta con Google + Supabase (opcional)**: chats, artefactos, rutinas, radar y conectores en la nube, con RLS por usuario.
+- **Tres temas**: Noche (dorado), Marfil (claro) y Neón (cian/violeta), con persistencia y sincronización.
 
 ## 🚀 Desplegar en Vercel (recomendado)
 
@@ -191,10 +192,10 @@ El frontend habla con `POST /api/chat` (`messages` + `system` opcional). El back
 ## 🗺️ Roadmap
 
 - OAuth real para Gmail/Calendar/Drive.
-- Sincronización entre dispositivos.
 - Planificador 24/7 de rutinas en servidor.
 - Exportar/importar copia de seguridad completa.
-- Temas de color y modo claro.
+- Llamadas de voz y respuestas habladas.
+- App móvil nativa y traducción multi-idioma.
 
 ## 📄 Licencia
 
