@@ -6,7 +6,7 @@
 
 **by lologiambo** · Tu asistente personal con IA, gratis para todos.
 
-[![Abrir la app](https://img.shields.io/badge/%E2%96%B6%20Abrir%20la%20app-work--1-f7ce5b?style=for-the-badge&labelColor=0b0c0f)](https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/)
+[![Abrir la app](https://img.shields.io/badge/%E2%96%B6%20Abrir%20la%20app-giallpro-f7ce5b?style=for-the-badge&labelColor=0b0c0f)](https://lorenzogiamborino-creator.github.io/giallpro/)
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Florenzogiamborino-creator%2Fgiallpro&project-name=giallpro&repository-name=giallpro&env=GIALPRO_LLM_URL,GIALPRO_LLM_MODEL,GIALPRO_LLM_API_KEY,SUPABASE_URL,SUPABASE_ANON_KEY&envDescription=Opcional:%20endpoint%20OpenAI-compatible,%20modelo%20y%20API%20key%20gratuita%20(p.%20ej.%20Gemini).%20Sin%20variables%20usa%20Pollinations.)
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
@@ -24,7 +24,8 @@
 
 ## ▶️ Abrir la app
 
-- **Demo en vivo:** <https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/> *(temporal)*
+- **Demo en vivo (GitHub Pages):** <https://lorenzogiamborino-creator.github.io/giallpro/>
+- **Backend de desarrollo:** <https://work-1-mhwekukfytrpxosp.prod-runtime.all-hands.dev/> *(temporal)*
 - **Tu dominio corto en Vercel:** pulsa **Deploy with Vercel** y el proyecto quedará en `https://giallpro.vercel.app` (o `tu-proyecto.vercel.app`).
 
 **¿Dónde está el chat?** Al abrir la app, el chat es la caja de abajo: escribe y pulsa Enter. Las funciones están en la barra lateral izquierda y, en el inicio, como botones bajo las sugerencias. En móvil, abre el menú con **☰**.
