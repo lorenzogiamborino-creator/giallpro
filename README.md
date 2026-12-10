@@ -33,7 +33,7 @@
 ## 📸 Capturas
 
 ![Inicio de giallpro](docs/preview.png)
-![Chat con personalidad Coach y bloque de código](docs/chat.png)
+![Chat con respuesta de giallpro](docs/chat.png)
 
 ## ✨ Funciones
 
