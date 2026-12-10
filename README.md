@@ -37,6 +37,8 @@
 ## ✨ Funciones
 
 - **Chat con IA en streaming** y historial guardado en tu navegador.
+- **Interfaz Aurora**, un tema claro y limpio inspirado en la claridad de Gemini, con identidad propia (también hay Noche, Marfil y Neón).
+- **Perfil personal**: tu nombre, tono, idioma, contexto e instrucciones. giallpro lo usa en el chat y en WhatsApp.
 - **Personalidades**: General, Coach, Código, Creativo y Estudio (se envían como *system prompt*).
 - **Regenerar** la última respuesta sin duplicar el mensaje del usuario.
 - **Descargar** la conversación completa o una respuesta suelta en Markdown.
@@ -45,15 +47,17 @@
 - **Artefactos**: guarda respuestas como documentos, descárgalos o expórtalos a JSON.
 - **Rutinas**: tareas manuales, diarias o semanales; se ejecutan al abrir la app.
 - **Radar**: sugerencias proactivas generadas por la IA.
-- **Conectores**: panel de WhatsApp, Gmail, Calendar, Drive y Contactos (estado local, listo para OAuth propio).
+- **Conectores**: panel de WhatsApp, Gmail, Calendar, Drive y Contactos.
+- **WhatsApp con Meta Cloud API**: vincula tu número con un código de un solo uso y escribe `@giallpro ...` en el chat directo del bot.
+- **Multiusuario aislado**: cada persona tiene su propia fila en Supabase con RLS; al cerrar sesión se borra la copia local.
 - **PWA instalable**: manifest, iconos, modo *standalone* y service worker con shell offline.
 - **Dictado por voz** y **adjuntar archivos de texto** como contexto.
 - **Atajos**: `Ctrl/Cmd+K` buscar, `/` enfocar el chat, `Esc` cerrar el menú.
 - **Enlaces directos**: `?new=1`, `?view=search&q=coach`, `?persona=code`.
 - **Animaciones y microinteracciones** con respeto a `prefers-reduced-motion`.
-- **100% gratis y sin registro**. Tus datos viven en tu navegador.
-- **Cuenta con Google + Supabase (opcional)**: chats, artefactos, rutinas, radar y conectores en la nube, con RLS por usuario.
-- **Tres temas**: Noche (dorado), Marfil (claro) y Neón (cian/violeta), con persistencia y sincronización.
+- **100% gratis y sin registro obligatorio**. Tus datos viven en tu navegador hasta que inicias sesión.
+- **Cuenta con Google + Supabase (opcional)**: chats, artefactos, rutinas, radar, conectores, perfil y tema en la nube.
+- **Cuatro temas**: Aurora (claro/azul), Noche (dorado), Marfil (claro) y Neón (cian/violeta).
 
 ## 🌐 Demo pública (GitHub Pages)
 
@@ -62,6 +66,7 @@
 - Es la misma app en modo estático: chats, artefactos, rutinas, radar, temas y conectores funcionan en el navegador.
 - El chat usa Pollinations gratis cuando no hay backend (`/api/chat`).
 - La cuenta también funciona aquí: abre **Conectar → Cuenta y nube**, pega la URL y la anon key de tu proyecto Supabase y pulsa **Guardar y activar**. Después entra con Google o con un enlace por email.
+- Si despliegas el backend (`app.py`) en Render/Railway/Fly, puedes usar Pages como interfaz y el backend para chat y WhatsApp abriendo la app con `?api=https://tu-backend.com`. Se guarda en el navegador.
 - Para regenerar la carpeta `docs/` después de cambiar `static/`: `python3 scripts/build_pages.py`.
 
 ## 🚀 Desplegar en Vercel (recomendado)
@@ -152,7 +157,80 @@ Los conectores se pueden activar **sin cuenta** y se guardan en `localStorage`. 
    `https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly`
 3. Tras el login, `GiallproCloud.getProviderToken()` devuelve el token de Google para llamar a esas APIs (mejor desde tu backend).
 
+## 💬 WhatsApp con Meta (opcional)
+
+giallpro puede responder en **WhatsApp** con la **Cloud API oficial de Meta**. Cada persona vincula su propio número y recibe respuestas con **su** perfil, tono e idioma; nunca se mezclan datos entre usuarios.
+
+> Esto necesita un **backend público con HTTPS** (Render, Railway, Fly.io, VPS…) porque Meta debe llamar al webhook. La versión estática de GitHub Pages y las Edge Functions de Vercel no bastan para WhatsApp. El chat de la app sí funciona en Pages.
+
+### 1. Crear la app de Meta
+
+1. Entra en <https://developers.facebook.com/apps> y crea una app de tipo **Business**.
+2. Añade el producto **WhatsApp** y obtén:
+   - **Phone number ID** del número de prueba o de tu número de empresa.
+   - **Temporary access token** (para probar) o un **token permanente** de System User (producción).
+   - **App secret** (Configuración → Básica).
+3. En **WhatsApp → API Setup**, añade tu número personal como destinatario de prueba mientras la app esté en modo desarrollo.
+
+### 2. Variables del backend
+
+```bash
+SUPABASE_URL=https://<TU-REF>.supabase.co
+SUPABASE_ANON_KEY=<anon public key>
+SUPABASE_SERVICE_ROLE_KEY=<service role key>   # solo backend, nunca en el navegador
+
+WHATSAPP_TOKEN=<token de Meta>
+WHATSAPP_PHONE_NUMBER_ID=<phone number id>
+WHATSAPP_VERIFY_TOKEN=<frase larga que tú elijas>
+WHATSAPP_APP_SECRET=<app secret de Meta>
+WHATSAPP_DISPLAY_NUMBER=+34 600 000 000
+GIALPRO_PUBLIC_URL=https://tu-app-publica/
+```
+
+Ejecuta de nuevo [`supabase/schema.sql`](supabase/schema.sql): crea las tablas `giallpro_whatsapp_codes`, `giallpro_whatsapp_links` y `giallpro_whatsapp_messages`. Los códigos y vínculos quedan cerrados a `anon`/`authenticated`; el historial permite al usuario leer y borrar solo sus propias filas. El backend usa `service_role`.
+
+### 3. Configurar el webhook
+
+En **WhatsApp → Configuration → Webhook**:
+
+- **Callback URL**: `https://TU-BACKEND/api/whatsapp/webhook`
+- **Verify token**: el mismo valor de `WHATSAPP_VERIFY_TOKEN`.
+- Pulsa **Verify and save** y suscríbete al campo **messages**.
+
+El backend comprueba la firma `X-Hub-Signature-256` con `WHATSAPP_APP_SECRET`; sin firma válida responde `403`.
+
+> En Render puedes importar el `render.yaml` incluido, añadir las variables y desplegar. En Railway/Fly usa `uvicorn app:app --host 0.0.0.0 --port $PORT`. El `Procfile` también está incluido.
+
+### 4. Vincular el WhatsApp de cada persona
+
+1. La persona **instala la PWA** o abre la app.
+2. Inicia sesión (Google o enlace por email).
+3. Entra en **Conectar → WhatsApp → Generar código**. El código dura **15 minutos** y es de **un solo uso**.
+4. Abre WhatsApp y envía al número del bot: `vincular ABC234`.
+5. A partir de ahí puede escribir `@giallpro organiza mi día` o hablar directamente.
+
+Comandos útiles:
+
+- `vincular CODIGO` — vincula el teléfono con la cuenta.
+- `@giallpro ...` — pide cualquier cosa.
+- `desvincular` — rompe el vínculo desde WhatsApp.
+
+### 5. Límites reales de la API oficial
+
+- Solo funciona en **chats directos con el número del bot**. La API oficial **no permite leer grupos ni detectar menciones dentro de grupos**.
+- En desarrollo, el número de prueba solo puede escribir a los destinatarios autorizados en Meta.
+- Para producción necesitas **verificación de negocio** y, si escribes fuera de la ventana de 24 h, **plantillas aprobadas**.
+- Si quieres automatizar grupos con `@giallpro`, eso exige clientes no oficiales (Baileys/WhatsApp Web) y **rompe los términos de Meta**. Este repo no lo incluye.
+
+### 6. Privacidad en WhatsApp
+
+- El teléfono se guarda solo en `giallpro_whatsapp_links`, con un único usuario por teléfono y un único teléfono por usuario.
+- La app recibe el teléfono **enmascarado** (`+34 ••• ••• 123`), nunca el número completo ni el de otras personas.
+- El backend usa `service_role` solo en el servidor. El navegador nunca la recibe.
+- El historial de WhatsApp se guarda en `giallpro_whatsapp_messages`; el usuario puede leer y borrar sus propias filas por RLS.
+
 ### Solución de problemas
+
 
 - **“Supabase sin configurar”**: abre **Conectar → Cuenta y nube**, pega la URL y la anon key, o define `SUPABASE_URL`/`SUPABASE_ANON_KEY` y reinicia el servidor.
 - **“La anon key no pertenece a ese proyecto”**: copia la clave de **Project Settings → API** del mismo proyecto que la URL.
@@ -191,21 +269,28 @@ docker run --rm -p 12000:12000 --env-file .env giallpro
 
 ```
 static/index.html ── SPA (sin frameworks)
-static/app.js     ── estado, Markdown, streaming, PWA, atajos
-static/styles.css ── diseño oscuro + animaciones
-app.py            ── FastAPI: estáticos + /api/chat (streaming SSE)
-api/*.js          ── Edge Functions para Vercel (mismo contrato)
+static/app.js     ── estado, Markdown, streaming, perfil, WhatsApp, PWA, atajos
+static/cloud.js   ── Supabase: login, sesión y sincronización
+static/styles.css ── temas Aurora/Noche/Marfil/Neón
+app.py            ── FastAPI: estáticos, /api/chat, /api/config y /api/whatsapp/*
+api/*.js          ── Edge Functions para Vercel (chat y config)
+supabase/schema.sql ── tablas + RLS por usuario
 ```
 
 El frontend habla con `POST /api/chat` (`messages` + `system` opcional). El backend añade su *system prompt* y hace streaming SSE con deltas. Cualquier proveedor compatible con OpenAI sirve (Gemini, Groq, OpenRouter, Pollinations…).
 
-## 🔐 Privacidad y seguridad
+Para WhatsApp, Meta llama a `POST /api/whatsapp/webhook`. El backend verifica la firma, identifica el teléfono, carga el perfil y el historial **de ese usuario**, genera la respuesta y la envía con la Graph API. El navegador solo usa `/api/whatsapp/status`, `/api/whatsapp/link-code` y `/api/whatsapp/unlink` con el JWT de Supabase.
 
-- Conversaciones, artefactos y rutinas se guardan **solo en `localStorage`** mientras no inicies sesión.
-- Si entras con Google, se sincronizan en **tu proyecto de Supabase** con RLS: solo tu usuario puede leerlos.
-- `.env` y `.env.example` están preparados para no filtrar claves; `.env` está en `.gitignore`.
-- La API key se usa **solo en el servidor/Edge**; nunca llega al navegador.
-- Los conectores son un panel de estado: para sincronización real hacen falta credenciales OAuth en tu backend.
+## 🔐 Privacidad y aislamiento entre usuarios
+
+- **Modo local:** conversaciones, artefactos, rutinas, perfil y tema se guardan solo en `localStorage` mientras no inicies sesión.
+- **Modo cuenta:** todo se guarda en **tu fila** de `giallpro_state`. La política RLS `auth.uid() = user_id` impide que otro usuario lea o escriba tus datos, incluso con la anon key pública.
+- **Navegador compartido:** si entra una cuenta distinta de la última usada, giallpro descarta el estado local anterior antes de cargar la nube. Al cerrar sesión borra la copia local. Así no se mezclan chats entre personas.
+- **WhatsApp:** el vínculo teléfono→usuario es único; el código caduca en 15 minutos y se borra al usarlo. La app solo muestra el teléfono enmascarado. El historial de WhatsApp queda en una tabla con RLS para lectura/borrado del propio usuario.
+- **Backend:** `SUPABASE_SERVICE_ROLE_KEY`, `WHATSAPP_TOKEN` y `WHATSAPP_APP_SECRET` viven solo en el servidor. Nunca se envían al navegador ni se suben al repo.
+- **IA:** para generar respuestas, el texto del chat se envía al proveedor configurado (Gemini o Pollinations). giallpro no guarda copias en servidores propios ni entrena modelos con tus datos.
+- **Conectores Google:** el token de Google se usa solo para consultar tus datos cuando tú pulsas **Probar conexiones**; no se comparte con otros usuarios.
+- `.env` está en `.gitignore`. La **anon key** es pública por diseño; la **service_role** no.
 
 ## 🗺️ Roadmap
 

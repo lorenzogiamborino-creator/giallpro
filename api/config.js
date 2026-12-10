@@ -9,6 +9,9 @@ export default function handler() {
       supabaseAnonKey,
       googleEnabled: Boolean(supabaseUrl && supabaseAnonKey),
       googleScopes: process.env.GIALPRO_GOOGLE_SCOPES || "",
+      whatsappEnabled: false,
+      whatsappNumber: process.env.WHATSAPP_DISPLAY_NUMBER || "",
+      whatsappAppUrl: process.env.GIALPRO_PUBLIC_URL || "",
     }),
     {
       headers: {

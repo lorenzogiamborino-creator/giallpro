@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: giallpro
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: GIALPRO_LLM_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+      - key: GIALPRO_LLM_MODEL
+        value: gemini-flash-latest
+      - key: GIALPRO_LLM_API_KEY
+        sync: false
+      - key: GIALPRO_PUBLIC_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_DISPLAY_NUMBER
+        sync: false

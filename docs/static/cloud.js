@@ -49,7 +49,13 @@
       return;
     }
     try {
-      var res = await fetch("/api/config", { cache: "no-store", headers: { Accept: "application/json" } });
+      var apiBase = "";
+      try { apiBase = localStorage.getItem("giallpro.api.base.v1") || ""; } catch (e) {}
+      try {
+        var fromUrl = new URLSearchParams(location.search).get("api");
+        if (fromUrl) apiBase = fromUrl.replace(/\/+$/, "");
+      } catch (e) {}
+      var res = await fetch((apiBase || "") + "/api/config", { cache: "no-store", headers: { Accept: "application/json" } });
       if (res.ok) {
         var data = await res.json();
         config.url = String(data.supabaseUrl || "").trim().replace(/\/$/, "");
@@ -199,6 +205,13 @@
     return session ? session.provider_token || "" : "";
   }
 
+  async function getAccessToken() {
+    if (!client) return "";
+    var res = await client.auth.getSession();
+    var session = res && res.data ? res.data.session : null;
+    return session ? session.access_token || "" : "";
+  }
+
   async function loadState() {
     if (!client || !user) return null;
     var res = await client.from(TABLE).select("data").eq("user_id", user.id).maybeSingle();
@@ -262,6 +275,7 @@
     signInWithEmail: signInWithEmail,
     signOut: signOut,
     getProviderToken: getProviderToken,
+    getAccessToken: getAccessToken,
     loadState: loadState,
     saveState: saveState,
     scheduleSave: scheduleSave,

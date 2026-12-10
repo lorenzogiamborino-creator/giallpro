@@ -45,6 +45,22 @@ function sentenceChunks(text) {
   return parts && parts.length ? parts : [text];
 }
 
+async function fetchWithTimeout(url, options, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractContent(data) {
+  return data && data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content || ""
+    : "";
+}
+
 export default async function handler(request) {
   if (request.method !== "POST") return jsonResponse({ error: "Método no permitido" }, 405);
 
@@ -67,22 +83,34 @@ export default async function handler(request) {
   const headers = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = "Bearer " + apiKey;
 
-  let upstream;
+  const payload = { model, messages: [{ role: "system", content: system }, ...messages] };
+  let upstream = null;
   try {
-    upstream = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...messages] }),
-    });
+    upstream = await fetchWithTimeout(
+      endpoint,
+      { method: "POST", headers, body: JSON.stringify(payload) },
+      25000
+    );
   } catch {
-    return sseError("No se pudo contactar con la IA. Inténtalo de nuevo.");
+    upstream = null;
   }
 
-  if (upstream.status === 402 || upstream.status === 429) {
-    return sseError(
-      "El proveedor gratuito alcanzó su límite temporal. Espera un momento o configura una API key gratuita en Vercel con GIALPRO_LLM_API_KEY."
-    );
+  if (!upstream || !upstream.ok) {
+    try {
+      upstream = await fetchWithTimeout(
+        "https://text.pollinations.ai/openai",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "openai", messages: payload.messages }),
+        },
+        60000
+      );
+    } catch {
+      return sseError("No se pudo contactar con la IA. Inténtalo de nuevo.");
+    }
   }
+
   if (!upstream.ok) {
     return sseError("No se pudo obtener respuesta de la IA (HTTP " + upstream.status + ").");
   }
@@ -94,9 +122,7 @@ export default async function handler(request) {
     return sseError("Respuesta no válida del proveedor.");
   }
 
-  const content = data && data.choices && data.choices[0] && data.choices[0].message
-    ? data.choices[0].message.content || ""
-    : "";
+  const content = extractContent(data);
   if (!content.trim()) return sseError("Respuesta vacía del proveedor.");
 
   const tokens = sentenceChunks(content);

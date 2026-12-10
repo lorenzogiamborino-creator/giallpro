@@ -3,6 +3,26 @@
   "use strict";
 
   var STORE_KEY = "giallpro.state.v1";
+  var LAST_USER_KEY = "giallpro.cloud.lastUser.v1";
+  var API_BASE_KEY = "giallpro.api.base.v1";
+
+  function readApiBase() {
+    try {
+      var fromUrl = new URLSearchParams(location.search).get("api");
+      if (fromUrl) {
+        var clean = fromUrl.replace(/\/+$/, "");
+        localStorage.setItem(API_BASE_KEY, clean);
+        return clean;
+      }
+      return localStorage.getItem(API_BASE_KEY) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function apiPath(path) {
+    return (appConfig.apiBase || "") + path;
+  }
 
   var ICON = {
     chat: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M5 5h14v10H9l-4 4V5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
@@ -90,6 +110,7 @@
   ];
 
   var THEMES = [
+    { id: "aurora", name: "Aurora", desc: "Claro, azul y limpio", swatch: "linear-gradient(135deg,#4285f4,#9b72f2)", bg: "#f8fafd" },
     { id: "noche", name: "Noche", desc: "Oscuro y dorado", swatch: "linear-gradient(135deg,#f7ce5b,#0b0c0f)", bg: "#0b0c0f" },
     { id: "marfil", name: "Marfil", desc: "Claro y c\u00e1lido", swatch: "linear-gradient(135deg,#b07812,#f6f1e7)", bg: "#f6f1e7" },
     { id: "neon", name: "Ne\u00f3n", desc: "Cian y violeta", swatch: "linear-gradient(135deg,#5ef2ff,#b06bff)", bg: "#070813" }
@@ -98,6 +119,12 @@
   var state = load();
   var cloud = window.GiallproCloud || null;
   var cloudState = { configured: false, ready: false, user: null, status: "local" };
+  var appConfig = {
+    apiBase: readApiBase(),
+    whatsappEnabled: false,
+    whatsappNumber: "",
+    whatsappAppUrl: location.origin + location.pathname
+  };
   var cloudApplying = false;
   var streaming = false;
   var deferredInstall = null;
@@ -107,7 +134,8 @@
   function blankState() {
     return {
       chats: [], activeChatId: null, artifacts: [], routines: [], radar: [],
-      connectors: {}, view: "chat", searchQuery: "", radarTopic: "", persona: "general", theme: "noche"
+      connectors: {}, view: "chat", searchQuery: "", radarTopic: "", persona: "general", theme: "aurora",
+      profile: { name: "", tone: "cercano", language: "auto", about: "", instructions: "" }
     };
   }
   function load() {
@@ -132,6 +160,18 @@
 
   /* ---------- cloud / auth ---------- */
   var cloudSyncing = false;
+
+  async function loadAppConfig() {
+    try {
+      var res = await fetch(apiPath("/api/config"), { cache: "no-store", headers: { Accept: "application/json" } });
+      if (!res.ok) return;
+      var data = await res.json();
+      appConfig.whatsappEnabled = Boolean(data.whatsappEnabled);
+      appConfig.whatsappNumber = String(data.whatsappNumber || "");
+      appConfig.whatsappAppUrl = String(data.whatsappAppUrl || appConfig.whatsappAppUrl);
+      if (state.view === "connect") renderView();
+    } catch (e) { /* modo estático: sin backend */ }
+  }
 
   function cloudConfigured() {
     return !!(cloud && cloud.isConfigured && cloud.isConfigured());
@@ -236,9 +276,93 @@
     if (box) box.innerHTML = rows.join("");
   }
 
+  async function waApi(path, opts) {
+    if (!cloud || !cloud.getAccessToken) throw new Error("La nube no está disponible.");
+    var token = await cloud.getAccessToken();
+    if (!token) throw new Error("Inicia sesión de nuevo para continuar.");
+    var init = Object.assign({ method: "GET", headers: { Accept: "application/json" } }, opts || {});
+    init.headers = Object.assign({}, init.headers, { Authorization: "Bearer " + token });
+    if (init.body && !init.headers["Content-Type"]) init.headers["Content-Type"] = "application/json";
+    var res = await fetch(apiPath(path), init);
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error(data.error || data.detail || ("HTTP " + res.status));
+    return data;
+  }
+
+  function waRenderStatus(data) {
+    var box = $("#waStatus");
+    var gen = $("#waGenerate");
+    var unl = $("#waUnlink");
+    if (!box) return;
+    if (data && data.linked) {
+      box.innerHTML = '<p class="section-note">WhatsApp vinculado: <strong>' + esc(data.phone || "") + "</strong>" +
+        (data.number ? " · " + esc(data.number) : "") + "</p>";
+      if (gen) gen.style.display = "none";
+      if (unl) unl.style.display = "";
+    } else {
+      box.innerHTML = '<p class="section-note">Todavía no has vinculado tu WhatsApp.</p>';
+      if (gen) gen.style.display = "";
+      if (unl) unl.style.display = "none";
+    }
+  }
+
+  async function refreshWhatsAppStatus() {
+    if (!cloudState.user || !appConfig.whatsappEnabled) return;
+    var box = $("#waStatus");
+    try {
+      var data = await waApi("/api/whatsapp/status");
+      waRenderStatus(data);
+    } catch (e) {
+      if (box) box.innerHTML = '<p class="section-note">No se pudo consultar WhatsApp: ' + esc(e.message || "error") + "</p>";
+    }
+  }
+
+  async function waGenerateCode() {
+    var btn = $("#waGenerate");
+    if (btn) btn.disabled = true;
+    try {
+      var data = await waApi("/api/whatsapp/link-code", { method: "POST" });
+      if (data.linked) { waRenderStatus(data); return; }
+      var box = $("#waCodeBox");
+      var digits = String(data.number || "").replace(/\D/g, "");
+      var link = data.waLink || (digits ? "https://wa.me/" + digits : "");
+      if (box) box.innerHTML = '<div class="wa-code"><div class="wa-code__label">Tu código caduca en 15 minutos</div>' +
+        "<strong>" + esc(data.code) + "</strong>" +
+        '<div class="card__actions">' +
+          (link ? '<a class="btn btn--google" href="' + esc(link) + '" target="_blank" rel="noopener">' + ICON.whatsapp + " Abrir WhatsApp</a>" : "") +
+          '<button class="btn btn--ghost" id="waCopy" type="button">' + ICON.copy + " Copiar código</button>" +
+        "</div></div>" +
+        '<p class="section-note">Envía <code>vincular ' + esc(data.code) + "</code> al número del bot.</p>";
+      var cp = $("#waCopy");
+      if (cp) cp.addEventListener("click", function () { copyText("vincular " + data.code); });
+    } catch (e) {
+      toast(e.message || "No se pudo generar el código.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function waUnlinkAccount() {
+    if (!confirm("¿Desvincular este WhatsApp de tu cuenta?")) return;
+    try {
+      await waApi("/api/whatsapp/unlink", { method: "POST" });
+      toast("WhatsApp desvinculado.");
+      var box = $("#waCodeBox"); if (box) box.innerHTML = "";
+      await refreshWhatsAppStatus();
+    } catch (e) {
+      toast(e.message || "No se pudo desvincular.");
+    }
+  }
+
   async function cloudLogout() {
     if (!cloud) return;
     try { await cloud.signOut(); } catch (e) {}
+    cloudState.user = null;
+    cloudState.status = "local";
+    state = blankState();
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    renderAll();
   }
 
   function mergeCloud(remote) {
@@ -270,6 +394,7 @@
 
     state.connectors = Object.assign({}, state.connectors || {}, remote.connectors || {});
     if (remote.persona) state.persona = remote.persona;
+    if (remote.profile) state.profile = Object.assign({}, state.profile || {}, remote.profile);
     if (remote.theme && THEMES.some(function (t) { return t.id === remote.theme; })) state.theme = remote.theme;
 
     var known = {};
@@ -283,6 +408,19 @@
     if (!cloud || cloudSyncing) return;
     cloudState.user = cloud.getUser();
     if (!cloudState.user) return;
+    var lastUser = "";
+    try { lastUser = localStorage.getItem(LAST_USER_KEY) || ""; } catch (e) {}
+    if (lastUser && lastUser !== cloudState.user.id) {
+      state = blankState();
+      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    } else if (!lastUser && (state.chats || []).length) {
+      var uploadLocal = window.confirm("Este navegador tiene conversaciones locales. ¿Quieres subirlas a tu cuenta? Cancelar empieza con la nube de tu cuenta.");
+      if (!uploadLocal) {
+        state = blankState();
+        try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+      }
+    }
+    try { localStorage.setItem(LAST_USER_KEY, cloudState.user.id); } catch (e) {}
     cloudSyncing = true;
     cloudState.status = "syncing";
     updateAccountUI();
@@ -328,9 +466,11 @@
     } else if (evt.type === "signed-out") {
       cloudState.user = null;
       cloudState.status = "local";
+      state = blankState();
+      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
       updateAccountUI();
-      renderView();
-      toast("Sesión cerrada. Tus datos siguen en este navegador.");
+      renderAll();
+      toast("Sesión cerrada. Los datos de tu cuenta se han quitado de este navegador.");
     } else if (evt.type === "saving") {
       cloudState.status = "syncing";
       updateAccountUI();
@@ -403,6 +543,64 @@
       "</div>";
   }
 
+  function whatsappCardHtml() {
+    var loggedIn = !!cloudState.user;
+    var enabled = !!appConfig.whatsappEnabled;
+    var number = appConfig.whatsappNumber ? esc(appConfig.whatsappNumber) : "";
+    var body;
+    if (!loggedIn) {
+      body = '<p class="section-note">Instala giallpro, inicia sesión y vincula tu número. Después podrás escribirle a giallpro por WhatsApp.</p>' +
+        '<div class="card__actions"><button class="btn" id="waLogin" type="button">' + ICON.user + " Iniciar sesión</button>" +
+        '<button class="btn btn--ghost" id="waInstall" type="button">' + ICON.install + " Instalar app</button></div>";
+    } else if (!enabled) {
+      body = '<p class="section-note">El bot de WhatsApp todavía no está configurado en el servidor. La app y los conectores siguen funcionando.</p>' +
+        '<details class="cloud-help"><summary>Cómo activarlo con Meta</summary><ol>' +
+          "<li>Despliega este repo en un backend con HTTPS (Render, Railway, Fly o VPS).</li>" +
+          "<li>Añade <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_APP_SECRET</code>, <code>WHATSAPP_VERIFY_TOKEN</code> y <code>SUPABASE_SERVICE_ROLE_KEY</code>.</li>" +
+          "<li>Configura el webhook en Meta: <code>/api/whatsapp/webhook</code>.</li>" +
+        "</ol></details>";
+    } else {
+      body = '<div id="waStatus"><p class="section-note">Comprobando vinculación…</p></div>' +
+        '<div class="card__actions"><button class="btn btn--primary" id="waGenerate" type="button">' + ICON.whatsapp + " Generar código</button>" +
+        '<button class="btn btn--ghost" id="waUnlink" type="button" style="display:none">Desvincular</button></div>' +
+        '<div id="waCodeBox"></div>' +
+        '<ol class="wa-steps">' +
+          "<li>Instala giallpro en tu móvil.</li>" +
+          "<li>Inicia sesión y pulsa <strong>Generar código</strong>.</li>" +
+          "<li>Abre WhatsApp y envía <code>vincular TUCODIGO</code>" + (number ? " al " + number : " al número de giallpro") + ".</li>" +
+          "<li>Cuando quieras, escribe <code>@giallpro ...</code>.</li>" +
+        "</ol>" +
+        '<p class="section-note">La API oficial de WhatsApp solo permite conversaciones directas con el número del bot; no puede leer grupos ni menciones dentro de grupos.</p>';
+    }
+    return '<div class="card wa-card"><div class="card__top"><div class="card__icon">' + ICON.whatsapp + "</div>" +
+      '<div class="card__grow"><div class="card__title">WhatsApp</div>' +
+      '<div class="card__meta">Tu giallpro, también en WhatsApp</div></div></div>' + body + "</div>";
+  }
+
+  function profileCardHtml() {
+    var p = state.profile || {};
+    var tones = Object.keys(PROFILE_TONE_LABELS).map(function (k) {
+      return '<option value="' + k + '"' + (k === (p.tone || "cercano") ? " selected" : "") + ">" + esc(PROFILE_TONE_LABELS[k]) + "</option>";
+    }).join("");
+    var langs = Object.keys(PROFILE_LANG_LABELS).map(function (k) {
+      return '<option value="' + k + '"' + (k === (p.language || "auto") ? " selected" : "") + ">" + esc(PROFILE_LANG_LABELS[k]) + "</option>";
+    }).join("");
+    return '<div class="card profile-card">' +
+      '<div class="card__top"><div class="card__icon">' + ICON.user + "</div>" +
+      '<div class="card__grow"><div class="card__title">Tu giallpro</div>' +
+      '<div class="card__meta">Personaliza cómo te habla y qué sabe de ti</div></div></div>' +
+      '<div class="profile-grid">' +
+        '<label class="cloud-field"><span>¿Cómo te llamas?</span><input class="input" id="pfName" maxlength="80" placeholder="Tu nombre" value="' + esc(p.name || "") + '" /></label>' +
+        '<label class="cloud-field"><span>Tono</span><select class="select" id="pfTone">' + tones + "</select></label>" +
+        '<label class="cloud-field"><span>Idioma</span><select class="select" id="pfLang">' + langs + "</select></label>" +
+      "</div>" +
+      '<label class="cloud-field"><span>Sobre ti (opcional)</span><textarea class="textarea" id="pfAbout" rows="3" maxlength="1000" placeholder="Ej: trabajo en marketing, tengo dos hijos, prefiero respuestas cortas...">' + esc(p.about || "") + "</textarea></label>" +
+      '<label class="cloud-field"><span>Instrucciones para tu asistente (opcional)</span><textarea class="textarea" id="pfInstructions" rows="3" maxlength="2000" placeholder="Ej: no me des rodeos, propón pasos concretos, ayúdame a planificar la semana...">' + esc(p.instructions || "") + "</textarea></label>" +
+      '<div class="card__actions"><button class="btn btn--primary" id="pfSave" type="button">' + ICON.save + " Guardar perfil</button></div>" +
+      '<p class="section-note">Solo tú puedes ver este perfil. Se guarda en este navegador y, con sesión, en tu fila de Supabase con RLS.</p>' +
+      "</div>";
+  }
+
   function appearanceCardHtml() {
     return '<div class="card appearance-card"><div class="card__top"><div class="card__icon">' + ICON.spark + "</div>" +
       '<div class="card__grow"><div class="card__title">Apariencia</div><div class="card__meta">Elige el estilo visual de giallpro</div></div></div>' +
@@ -453,6 +651,48 @@
     return null;
   }
   function currentPersona() { return personaById(state.persona) || PERSONAS[0]; }
+
+  var PROFILE_TONES = {
+    cercano: "cercano y cálido",
+    profesional: "profesional y claro",
+    directo: "directo y breve",
+    divertido: "divertido y desenfadado"
+  };
+  var PROFILE_TONE_LABELS = {
+    cercano: "Cercano y cálido",
+    profesional: "Profesional y claro",
+    directo: "Directo y breve",
+    divertido: "Divertido y desenfadado"
+  };
+  var PROFILE_LANGS = {
+    auto: "el idioma del usuario",
+    es: "español",
+    en: "inglés",
+    fr: "francés",
+    de: "alemán",
+    it: "italiano",
+    pt: "portugués"
+  };
+  var PROFILE_LANG_LABELS = {
+    auto: "Automático",
+    es: "Español",
+    en: "English",
+    fr: "Français",
+    de: "Deutsch",
+    it: "Italiano",
+    pt: "Português"
+  };
+
+  function profilePrompt() {
+    var p = state.profile || {};
+    var bits = [];
+    if (p.name) bits.push("El usuario se llama " + p.name + ". Trátalo por su nombre cuando sea natural.");
+    if (p.tone && PROFILE_TONES[p.tone]) bits.push("Usa un tono " + PROFILE_TONES[p.tone] + ".");
+    if (p.language && p.language !== "auto") bits.push("Responde siempre en " + PROFILE_LANGS[p.language] + ", salvo que el usuario pida otro idioma.");
+    if (p.about) bits.push("Contexto que el usuario comparte sobre sí mismo: " + p.about);
+    if (p.instructions) bits.push("Instrucciones personales del usuario: " + p.instructions);
+    return bits.join("\n").slice(0, 3000);
+  }
   function personaName(id) { var p = personaById(id); return p ? p.name : ""; }
 
   function safeName(s) {
@@ -713,11 +953,13 @@
     var chat = getActiveChat();
     var hasMessages = chat && chat.messages.length > 0;
     var body;
+    var myName = (state.profile && state.profile.name) ? String(state.profile.name).trim() : "";
     if (!hasMessages) {
       body = '<div class="empty">' +
         '<img class="empty__logo" src="/giallpro/static/logo.svg" alt="giallpro" width="64" height="64" />' +
-        '<h1>\u00bfEn qu\u00e9 te puedo ayudar <em>hoy</em>?</h1>' +
+        '<h1>' + (myName ? "Hola, " + esc(myName) + ". " : "") + "\u00bfEn qu\u00e9 te puedo ayudar <em>hoy</em>?</h1>" +
         '<p>Tu asistente personal con IA, gratis para todos. Pregunta, crea, organiza y automatiza lo que necesites.</p>' +
+        (myName ? "" : '<button class="onboarding-pill" data-nav="connect" type="button">' + ICON.spark + " Personaliza tu asistente en 30 segundos</button>") +
         '<div class="chips">' + CHIPS.map(function (c) {
           return '<button class="chip" data-chip="' + esc(c.prompt) + '" type="button">' + esc(c.text) + "<small>" + esc(c.sub) + "</small></button>";
         }).join("") + "</div>" +
@@ -847,7 +1089,7 @@
     if (options && options.system) body.system = options.system;
     var res;
     try {
-      res = await fetch("/api/chat", {
+      res = await fetch(apiPath("/api/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
@@ -862,6 +1104,7 @@
     var reader = res.body.getReader();
     var decoder = new TextDecoder();
     var buffer = "";
+    var got = false;
     while (true) {
       var chunk = await reader.read();
       if (chunk.done) break;
@@ -875,8 +1118,11 @@
         if (data === "[DONE]") return;
         var obj;
         try { obj = JSON.parse(data); } catch (e) { continue; }
-        if (obj.error) throw new Error(obj.error);
-        if (obj.delta) onDelta(obj.delta);
+        if (obj.error) {
+          if (!got) return streamPollinations(messages, onDelta, options);
+          throw new Error(obj.error);
+        }
+        if (obj.delta) { got = true; onDelta(obj.delta); }
       }
     }
   }
@@ -931,6 +1177,7 @@
     if (!listEl) { streaming = false; return; }
 
     var persona = currentPersona();
+    var systemExtra = [profilePrompt(), persona.prompt].filter(Boolean).join("\n\n");
     var roleLabel = "giallpro" + (persona.id !== "general" ? " \u00b7 " + esc(persona.name) : "");
     var wrap = document.createElement("div");
     wrap.className = "msg msg--assistant is-streaming";
@@ -948,7 +1195,7 @@
         if (!started) { started = true; contentEl.innerHTML = ""; }
         contentEl.innerHTML = renderMarkdown(acc);
         scrollToBottom(scroll);
-      }, { system: persona.prompt });
+      }, { system: systemExtra });
     } catch (err) {
       if (!acc) contentEl.innerHTML = '<p style="color:var(--danger)">' + esc(err.message || "Error de conexi\u00f3n") + "</p>";
       else { acc += "\n\n_[Se interrumpi\u00f3 la conexi\u00f3n]_"; contentEl.innerHTML = renderMarkdown(acc); }
@@ -978,7 +1225,7 @@
 
   function askOnce(prompt) {
     var acc = "";
-    return streamChat([{ role: "user", content: prompt }], function (d) { acc += d; }).then(function () { return acc.trim(); });
+    return streamChat([{ role: "user", content: prompt }], function (d) { acc += d; }, { system: profilePrompt() }).then(function () { return acc.trim(); });
   }
 
   /* ---------- artifacts ---------- */
@@ -1181,11 +1428,32 @@
   }
 
   /* ---------- connect ---------- */
+  function setupHeroHtml() {
+    var account = !!cloudState.user;
+    var profile = !!(state.profile && state.profile.name);
+    var wa = !!appConfig.whatsappEnabled;
+    function step(n, title, sub, done) {
+      return '<div class="setup-step' + (done ? " is-done" : "") + '"><span>' + (done ? "✓" : n) + "</span><div><strong>" + title + "</strong><small>" + sub + "</small></div></div>";
+    }
+    return '<div class="setup-hero"><div class="setup-hero__text">' +
+      '<span class="setup-hero__eyebrow">Primeros pasos</span>' +
+      "<h3>Tu giallpro en 3 pasos</h3>" +
+      "<p>Entra, pon tu nombre y vincula WhatsApp. Todo lo demás es opcional.</p></div>" +
+      '<div class="setup-steps">' +
+        step(1, "Cuenta", account ? "Lista" : "Inicia sesión", account) +
+        step(2, "Tu perfil", profile ? "Listo" : "Nombre y tono", profile) +
+        step(3, "WhatsApp", wa ? "Disponible" : "Opcional", false) +
+      "</div></div>";
+  }
+
   function renderConnect(container) {
     var loggedIn = !!cloudState.user;
     var html = '<div class="panel"><div class="panel__head"><h2>Conectar</h2>' +
       "<p>Activa los conectores de tus apps favoritas para que giallpro pueda ayudarte con ellas.</p></div>";
+    html += setupHeroHtml();
     html += accountCardHtml();
+    html += profileCardHtml();
+    html += whatsappCardHtml();
     html += appearanceCardHtml();
     html += '<div class="list-grid">' + CONNECTORS.map(function (c) {
       var on = !!state.connectors[c.id];
@@ -1223,6 +1491,24 @@
     var sn = $("#syncNow"); if (sn) sn.addEventListener("click", cloudSyncNow);
     var lo = $("#cloudLogout"); if (lo) lo.addEventListener("click", cloudLogout);
     var tc = $("#testConnectors"); if (tc) tc.addEventListener("click", testConnectors);
+    var waLogin = $("#waLogin"); if (waLogin) waLogin.addEventListener("click", cloudSignIn);
+    var waInstall = $("#waInstall"); if (waInstall) waInstall.addEventListener("click", installApp);
+    var waGen = $("#waGenerate"); if (waGen) waGen.addEventListener("click", waGenerateCode);
+    var waUn = $("#waUnlink"); if (waUn) waUn.addEventListener("click", waUnlinkAccount);
+    if (cloudState.user && appConfig.whatsappEnabled) refreshWhatsAppStatus();
+    var pfSave = $("#pfSave");
+    if (pfSave) pfSave.addEventListener("click", function () {
+      state.profile = {
+        name: (($("#pfName") || {}).value || "").trim().slice(0, 80),
+        tone: (($("#pfTone") || {}).value || "cercano"),
+        language: (($("#pfLang") || {}).value || "auto"),
+        about: (($("#pfAbout") || {}).value || "").trim().slice(0, 1000),
+        instructions: (($("#pfInstructions") || {}).value || "").trim().slice(0, 2000)
+      };
+      save();
+      toast("Perfil guardado. giallpro lo usará en el chat y en WhatsApp.");
+      renderAll();
+    });
     var sbSave = $("#sbSave");
     if (sbSave) sbSave.addEventListener("click", async function () {
       var urlEl = $("#sbUrl"), keyEl = $("#sbKey");
@@ -1389,6 +1675,9 @@
       e.target.value = "";
     });
     updateAccountUI();
+    loadAppConfig().then(function () {
+      if (state.view === "connect") renderView();
+    });
     if (cloud) {
       cloud.on(handleCloudEvent);
       cloud.init().then(function (res) {
