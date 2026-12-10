@@ -798,7 +798,7 @@
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", t.bg);
     var scheme = document.querySelector('meta[name="color-scheme"]');
-    if (scheme) scheme.setAttribute("content", t.id === "marfil" ? "light" : "dark");
+    if (scheme) scheme.setAttribute("content", (t.id === "marfil" || t.id === "aurora") ? "light" : "dark");
   }
   function renderThemePicker() {
     var host = $("#themePicker");
