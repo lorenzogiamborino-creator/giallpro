@@ -5,6 +5,7 @@
   var STORE_KEY = "giallpro.state.v1";
   var LAST_USER_KEY = "giallpro.cloud.lastUser.v1";
   var API_BASE_KEY = "giallpro.api.base.v1";
+  var UI_VERSION_KEY = "giallpro.ui.version.v1";
 
   function readApiBase() {
     try {
@@ -1620,6 +1621,13 @@
   });
 
   function init() {
+    try {
+      if (localStorage.getItem(UI_VERSION_KEY) !== "aurora-v1") {
+        state.theme = "aurora";
+        localStorage.setItem(UI_VERSION_KEY, "aurora-v1");
+        save();
+      }
+    } catch (e) {}
     applyTheme();
     $("#brandHome").addEventListener("click", function (e) { e.preventDefault(); newChat(); });
     $("#newTop").addEventListener("click", newChat);
