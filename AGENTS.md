@@ -18,3 +18,5 @@
 - Keep the UI original and branded "giallpro by lologiambo".
 - Do not commit `.env`, logs, or generated secrets.
 - When changing `static/`, regenerate `docs/` for the Pages demo.
+- Bump `?v=` on `styles.css`, `cloud.js` and `app.js` in `static/index.html` and
+  `CACHE` in `static/sw.js` so installed PWAs receive UI changes.
