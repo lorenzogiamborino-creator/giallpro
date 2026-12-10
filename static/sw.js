@@ -1,9 +1,9 @@
-const CACHE = "giallpro-v4";
+const CACHE = "giallpro-v5";
 const SHELL = [
   "/",
-  "/static/styles.css",
-  "/static/cloud.js",
-  "/static/app.js",
+  "/static/styles.css?v=5",
+  "/static/cloud.js?v=5",
+  "/static/app.js?v=5",
   "/static/logo.svg",
   "/manifest.webmanifest",
   "/static/icons/icon-192.png",
